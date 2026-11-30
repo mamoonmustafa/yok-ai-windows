@@ -487,7 +487,10 @@ Example: *"I am interviewing for a backend developer role. Suggest short, confid
 3. Click **Save Settings**. A **"Context Active"** badge appears at the top.
 
 **Good to know**
-The instructions are kept **while Yok-AI is open**. After you close and reopen it, they're back to the defaults, so set them again for your next meeting.
+- Yok-AI **remembers** your instructions: they're saved (encrypted, on your PC only) and used every time it starts, and the **"Context Active"** badge shows when your own instructions are in use.
+- To change them for a different kind of meeting, open 📋 again, edit, and click **Save Settings**.
+- If you leave the transcript or selected-text instruction empty, Yok-AI uses its built-in instruction, so the AI always knows what to do.
+- Emergency exit (`Ctrl+Alt+X`) deletes them along with your other settings.
 
 ---
 
@@ -516,7 +519,7 @@ An assistant that sits in your meetings sees sensitive things. You should know e
 
 **What it does**
 - **No Yok-AI server, account, analytics or telemetry.** Yok-AI talks only to the AI (and, if you added a key, the Azure Speech service) that *you* chose.
-- Your keys and settings are stored in `%LOCALAPPDATA%\YokAI\settings.dat`, **encrypted with Windows DPAPI**: only your Windows account on this PC can read them.
+- Your keys, settings and meeting-context prompts are stored in `%LOCALAPPDATA%\YokAI\settings.dat`, **encrypted with Windows DPAPI**: only your Windows account on this PC can read them.
 - Recordings and the error log stay in `%LOCALAPPDATA%\YokAI`.
 - Free Windows transcription runs entirely on your PC.
 

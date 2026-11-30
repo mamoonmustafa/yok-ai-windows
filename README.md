@@ -143,7 +143,7 @@ If another app already uses one of these, Yok-AI shows a one-line warning at sta
 - **No Yok-AI server, account, analytics or telemetry.** The app talks only to the AI provider you chose.
 - Your keys are saved only on your PC in `%LOCALAPPDATA%\YokAI\settings.dat`, encrypted with Windows DPAPI so only your Windows account can read them.
 - Free Windows transcription runs fully on your PC. Audio goes to Azure only if you add your own Azure key.
-- Meeting recordings (`Recordings\*.wav`) and an error log stay in `%LOCALAPPDATA%\YokAI`. Your meeting-context prompts are kept only while the app is open.
+- Your meeting-context prompts are saved in the same encrypted `settings.dat`. Meeting recordings (`Recordings\*.wav`) and an error log stay in `%LOCALAPPDATA%\YokAI`.
 - In Claude Code mode, screenshots are written to a temporary folder for the request and deleted right after.
 
 ## Build from source

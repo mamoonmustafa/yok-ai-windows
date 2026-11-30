@@ -23,5 +23,7 @@
 - Hiding with `Ctrl+Alt+Y` now gives the keyboard back to the app you were using just before, not just the next window in line (which could be a picture-in-picture video).
 - Turning click-through off with `Ctrl+Alt+T` now brings Yok-AI to the front with the cursor in the message box, so you can type right away.
 - On-screen keyboard: with Shift on, number and symbol keys show what they'll type too (`2` becomes `@`).
+- Meeting-context prompts (📋) are now saved (encrypted with the other settings) and used every time Yok-AI starts. Empty transcript/selection prompts fall back to the built-in ones.
+- Fixed: opening 📋 left the transcript prompt box empty, so saving it (even after changing only another prompt) blanked the instruction used for AI notes.
 - Only one copy of Yok-AI can run at a time; starting a second one shows a short message instead.
 - Fixed: duplicate shortcut warning at start, Settings × closing the app, shortcut list showing the wrong keys.

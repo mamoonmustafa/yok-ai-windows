@@ -155,9 +155,13 @@ namespace StealthAssistWPF
         private int remainingCredits = 0;
 
         // Default Prompts
+        // Built-in prompts, used until the user saves their own in Meeting context (📋)
+        private const string BuiltInAudioPrompt = "Analyze this meeting participant's statement for key points, concerns, questions, or decisions. Provide brief actionable insights";
+        private const string BuiltInSelectionPrompt = "Analyze this selected transcription text and provide insights";
+
         private string defaultScreenshotPrompt = "";
-        private string defaultAudioPrompt = "Analyze this meeting participant's statement for key points, concerns, questions, or decisions. Provide brief actionable insights";
-        private string defaultSelectionPrompt = "Analyze this selected transcription text and provide insights";
+        private string defaultAudioPrompt = BuiltInAudioPrompt;
+        private string defaultSelectionPrompt = BuiltInSelectionPrompt;
 
         // Cursor handling
         private bool isHidingCursor = false;
@@ -441,7 +445,10 @@ namespace StealthAssistWPF
                 ShowDebugMessages = aiSettings.ShowDebugMessages,
                 ShowTranscriptPanel = aiSettings.ShowTranscriptPanel,
                 ShowOnScreenKeyboard = aiSettings.ShowOnScreenKeyboard,
-                WindowOpacity = aiSettings.WindowOpacity
+                WindowOpacity = aiSettings.WindowOpacity,
+                AudioPrompt = aiSettings.AudioPrompt,
+                ScreenshotPrompt = aiSettings.ScreenshotPrompt,
+                SelectionPrompt = aiSettings.SelectionPrompt
             };
 
             string problem = new AiClient(updated).ReadyProblem();
@@ -609,9 +616,10 @@ namespace StealthAssistWPF
             // If showing the panel, populate text boxes with current default prompts
             if (MeetingContextPanel.Visibility == Visibility.Visible)
             {
-                // Populate text boxes with default prompts
+                // Show the prompts currently in use (all three, so saving never blanks one by accident)
+                AudioPromptTextBox.Text = defaultAudioPrompt;
                 ScreenshotPromptTextBox.Text = defaultScreenshotPrompt;
-                SelectionPromptTextBox.Text = defaultSelectionPrompt;  // ADD THIS LINE
+                SelectionPromptTextBox.Text = defaultSelectionPrompt;
 
                 // Enable save button
                 SaveContextButton.IsEnabled = true;
@@ -627,23 +635,39 @@ namespace StealthAssistWPF
         private void SaveContextButton_Click(object sender, RoutedEventArgs e)
         {
             // Get prompt values from text boxes
-            string audioPrompt = AudioPromptTextBox.Text.Trim();
-            string screenshotPrompt = ScreenshotPromptTextBox.Text.Trim();
-            defaultAudioPrompt = AudioPromptTextBox.Text.Trim();
-            string selectionPrompt = SelectionPromptTextBox.Text.Trim();  // ADD THIS LINE
+            aiSettings.AudioPrompt = AudioPromptTextBox.Text.Trim();
+            aiSettings.ScreenshotPrompt = ScreenshotPromptTextBox.Text.Trim();
+            aiSettings.SelectionPrompt = SelectionPromptTextBox.Text.Trim();
+            ApplySavedPrompts();
 
-            // Set the default prompts
-            defaultScreenshotPrompt = screenshotPrompt;
-            defaultSelectionPrompt = selectionPrompt;  // ADD THIS LINE
+            // Keep them for next time (encrypted on this PC, like the rest of the settings)
+            bool saved = true;
+            try { aiSettings.Save(); }
+            catch { saved = false; }
 
-            // Show indicator that prompts are set
-            ContextActiveIndicator.Visibility = Visibility.Visible;
-
-            // Add an indicator to the UI that prompts are saved
-            AddMessage("Yok-AI", "Default prompts saved successfully.");
+            AddMessage("Yok-AI", saved
+                ? "Default prompts saved. Yok-AI will use them every time it starts."
+                : "Default prompts are set for now, but could not be saved to disk, so they'll reset when Yok-AI restarts.");
 
             // Close the panel
             MeetingContextPanel.Visibility = Visibility.Collapsed;
+        }
+
+        /// <summary>
+        /// Uses the meeting-context prompts saved in settings. An empty transcript or selection prompt
+        /// falls back to the built-in one, so the AI always gets an instruction; the screenshot prompt
+        /// may be empty (it only pre-fills the message box).
+        /// </summary>
+        private void ApplySavedPrompts()
+        {
+            if (aiSettings.AudioPrompt != null)
+                defaultAudioPrompt = string.IsNullOrWhiteSpace(aiSettings.AudioPrompt) ? BuiltInAudioPrompt : aiSettings.AudioPrompt;
+            if (aiSettings.SelectionPrompt != null)
+                defaultSelectionPrompt = string.IsNullOrWhiteSpace(aiSettings.SelectionPrompt) ? BuiltInSelectionPrompt : aiSettings.SelectionPrompt;
+            if (aiSettings.ScreenshotPrompt != null)
+                defaultScreenshotPrompt = aiSettings.ScreenshotPrompt;
+
+            ContextActiveIndicator.Visibility = aiSettings.HasSavedPrompts ? Visibility.Visible : Visibility.Collapsed;
         }
 
         private void HelpButton_Click(object sender, RoutedEventArgs e)
@@ -766,6 +790,9 @@ namespace StealthAssistWPF
 
             // Show or hide the transcript block as the user last left it
             ApplyTranscriptPanelVisibility();
+
+            // Meeting-context prompts the user saved last time
+            ApplySavedPrompts();
 
             // Build the on-screen keyboard and show it if the user left it on
             BuildOnScreenKeyboard();
