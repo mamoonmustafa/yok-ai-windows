@@ -8,7 +8,7 @@
         Title="Yok-AI" 
         Height="650" Width="500"
         WindowStyle="None" 
-        AllowsTransparency="False"
+        AllowsTransparency="True"
         Background="#FF202020"
         BorderThickness="0"
         BorderBrush="#FF303030"
@@ -264,9 +264,34 @@
                             <TextBlock Text="Context Active" FontSize="10" Foreground="#A3E9A4"/>
                         </StackPanel>
                     </Border>
+                    <Border x:Name="ClickThroughIndicator"
+                            Background="#3A2E10" CornerRadius="10"
+                            Margin="10,0,0,0" Padding="8,2"
+                            Visibility="Collapsed">
+                        <TextBlock Text="Click-through · Ctrl+Alt+T to use" FontSize="10" Foreground="#F5C26B"/>
+                    </Border>
                 </StackPanel>
 
                 <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="0,5,10,5">
+                    <Button x:Name="TranscriptToggleButton" Width="20" Height="20" Margin="0,0,5,0"
+                            Background="Transparent" BorderThickness="0"
+                            Content="📝" Foreground="{StaticResource AccentBlueBrush}"
+                            Click="TranscriptToggleButton_Click" ToolTip="Hide Live Transcript"
+                            Cursor="Arrow"/>
+
+                    <Button x:Name="ClickThroughButton" Width="20" Height="20" Margin="0,0,5,0"
+                            Background="Transparent" BorderThickness="0" 
+                            Content="🖱" Foreground="{StaticResource TextSecondaryBrush}"
+                            Click="ClickThroughButton_Click"
+                            ToolTip="Click-through: the mouse passes to the window behind (Ctrl+Alt+T)"
+                            Cursor="Arrow"/>
+
+                    <Button x:Name="KeyboardToggleButton" Width="20" Height="20" Margin="0,0,5,0"
+                            Background="Transparent" BorderThickness="0"
+                            Content="⌨" Foreground="{StaticResource TextSecondaryBrush}"
+                            Click="KeyboardToggleButton_Click" ToolTip="Show on-screen keyboard"
+                            Cursor="Arrow"/>
+
                     <Button x:Name="ContextButton" Width="20" Height="20" Margin="0,0,5,0"
                             Background="Transparent" BorderThickness="0" 
                             Content="📋" Foreground="{StaticResource TextSecondaryBrush}"
@@ -325,7 +350,7 @@
                                     <ColumnDefinition Width="*"/>
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
-                                <TextBlock Text="Ctrl+Alt+Space" FontSize="11" Foreground="{StaticResource TextPrimaryBrush}"/>
+                                <TextBlock Text="Ctrl+Alt+Y" FontSize="11" Foreground="{StaticResource TextPrimaryBrush}"/>
                                 <TextBlock Grid.Column="1" Text="Show / Hide" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}"/>
                             </Grid>
                         </Border>
@@ -345,18 +370,8 @@
                                     <ColumnDefinition Width="*"/>
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
-                                <TextBlock Text="Ctrl+Alt+M" FontSize="11" Foreground="{StaticResource TextPrimaryBrush}"/>
-                                <TextBlock Grid.Column="1" Text="Start multi-shot" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}"/>
-                            </Grid>
-                        </Border>
-                        <Border Grid.Row="3" Grid.Column="0" Margin="0,2,5,2" Background="#222222" Padding="5,3">
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="Auto"/>
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Text="Ctrl+Alt+F" FontSize="11" Foreground="{StaticResource TextPrimaryBrush}"/>
-                                <TextBlock Grid.Column="1" Text="Finish multi-shot" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}"/>
+                                <TextBlock Text="Ctrl+Alt+T" FontSize="11" Foreground="{StaticResource TextPrimaryBrush}"/>
+                                <TextBlock Grid.Column="1" Text="Click-through" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}"/>
                             </Grid>
                         </Border>
                         <Border Grid.Row="0" Grid.Column="1" Margin="5,2,0,2" Background="#222222" Padding="5,3">
@@ -840,7 +855,21 @@
                             <!-- Remove all content inside -->
                         </Grid>
                     </Grid>
-                
+
+                    <!-- On-screen keyboard: click keys with the mouse so nothing is typed on the
+                         real keyboard, and no keylogger can see it. Rows are filled in code. -->
+                    <Border x:Name="OnScreenKeyboardPanel" Grid.Row="2" Margin="0,8,0,0"
+                            Background="{StaticResource BackgroundMediumBrush}"
+                            BorderBrush="{StaticResource BorderDarkBrush}" BorderThickness="1"
+                            CornerRadius="6" Padding="6" Visibility="Collapsed">
+                        <StackPanel>
+                            <TextBlock Text="On-screen keyboard — click keys with the mouse (nothing is typed on the real keyboard)"
+                                       FontSize="10" Foreground="{StaticResource TextSecondaryBrush}"
+                                       TextWrapping="Wrap" Margin="2,0,2,6"/>
+                            <StackPanel x:Name="KeyboardRows"/>
+                        </StackPanel>
+                    </Border>
+
                 </Grid>
             </Border>
             
@@ -855,7 +884,19 @@
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
 
-                    
+                    <!-- Window opacity: lower it to see the window behind Yok-AI -->
+                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="Opacity" FontSize="10" Foreground="{StaticResource TextSecondaryBrush}"
+                                   VerticalAlignment="Center" Margin="0,0,6,0"/>
+                        <Slider x:Name="OpacitySlider" Width="100" Minimum="20" Maximum="100"
+                                SmallChange="5" LargeChange="10" IsMoveToPointEnabled="True"
+                                Focusable="False" VerticalAlignment="Center"
+                                ToolTip="Make Yok-AI more see-through"
+                                ValueChanged="OpacitySlider_ValueChanged"/>
+                        <TextBlock x:Name="OpacityValueText" Text="96%" FontSize="10" Width="30"
+                                   Foreground="{StaticResource TextSecondaryBrush}"
+                                   VerticalAlignment="Center" Margin="6,0,0,0"/>
+                    </StackPanel>
 
                     <StackPanel Grid.Column="2" Orientation="Horizontal">
                         <!-- Credits Counter - Replacing the three previous counters -->

@@ -26,6 +26,24 @@ namespace StealthAssistWPF.Services
 
         public bool ShowDebugMessages { get; set; } = false;
 
+        /// <summary>Whether the Live Meeting Transcription block is shown (toggled with the 📝 button).</summary>
+        public bool ShowTranscriptPanel { get; set; } = true;
+
+        /// <summary>Whether the on-screen (mouse) keyboard is shown (toggled with the ⌨ button).</summary>
+        public bool ShowOnScreenKeyboard { get; set; } = false;
+
+        /// <summary>Window opacity in percent (20-100), set with the slider in the status bar.</summary>
+        public int WindowOpacity { get; set; } = 96;
+
+        // Meeting context (📋) prompts. null = never saved, use Yok-AI's built-in default.
+        // Stored encrypted with everything else, and wiped by emergency exit like the keys.
+        public string AudioPrompt { get; set; }
+        public string ScreenshotPrompt { get; set; }
+        public string SelectionPrompt { get; set; }
+
+        /// <summary>True once the user has saved meeting-context prompts.</summary>
+        public bool HasSavedPrompts => AudioPrompt != null || ScreenshotPrompt != null || SelectionPrompt != null;
+
         private static readonly string Folder = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "YokAI");
         private static readonly string FilePath = Path.Combine(Folder, "settings.dat");
@@ -45,8 +63,13 @@ namespace StealthAssistWPF.Services
             }
         }
 
+        // Set by Delete() (emergency exit). After that nothing may write the keys back to disk, not even
+        // a save that was already scheduled (for example the opacity slider's delayed save).
+        private static volatile bool wiped;
+
         public void Save()
         {
+            if (wiped) return;
             Directory.CreateDirectory(Folder);
             byte[] data = Encoding.UTF8.GetBytes(JsonConvert.SerializeObject(this));
             File.WriteAllBytes(FilePath, ProtectedData.Protect(data, Entropy, DataProtectionScope.CurrentUser));
@@ -54,6 +77,7 @@ namespace StealthAssistWPF.Services
 
         public static void Delete()
         {
+            wiped = true;
             try { if (File.Exists(FilePath)) File.Delete(FilePath); } catch { }
         }
 

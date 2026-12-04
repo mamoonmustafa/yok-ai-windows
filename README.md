@@ -19,7 +19,7 @@ No server, no account: bring your own AI (your own Claude Code, an API key, or a
 
 **No coding needed:** download the zip → unzip it → double-click `YokAI.exe`.<br/>
 If Windows shows "Windows protected your PC", click **More info** → **Run anyway** (the app isn't code-signed yet).<br/>
-[All releases](https://github.com/mamoonmustafa/yok-ai-windows/releases)
+[All releases](https://github.com/mamoonmustafa/yok-ai-windows/releases) · **New to this? Follow the [step-by-step setup guide](docs/SETUP-GUIDE.md).**
 
 </div>
 
@@ -46,13 +46,15 @@ If Windows shows "Windows protected your PC", click **More info** → **Run anyw
 
 ## Features
 
-The full list, with details, is in [docs/FEATURES.md](docs/FEATURES.md).
+Every feature, with why it exists and how to use it, is explained in the **[Features Guide](docs/FEATURES.md)**.
 
 **Stays private on your screen**
-- Hidden from screen sharing and recording (Zoom, Teams, Meet, OBS, Snipping Tool and others see through it).
-- Hidden from Alt+Tab and the taskbar; always on top and slightly see-through.
+- Hidden from screen sharing and recording (Zoom, Teams, Meet, OBS, Snipping Tool and others see through it), including its tooltips and dropdowns.
+- Hidden from Alt+Tab and the taskbar; always on top, with an opacity slider to see the window behind it.
+- The mouse pointer gives nothing away: it stays a plain arrow over Yok-AI, and click-through mode (`Ctrl+Alt+T`) passes the mouse to the window behind, so the pointer looks exactly like that window's.
 - Global shortcuts work from any app, so you never need to click on it.
 - Keystroke protection: what you type goes only into Yok-AI, not the app underneath.
+- On-screen keyboard (⌨): click keys with the mouse so nothing is typed on the real keyboard; no keylogger can read it, not even one that started after Yok-AI.
 - Emergency exit closes it instantly and deletes your saved settings.
 
 **AI chat**
@@ -68,6 +70,7 @@ The full list, with details, is in [docs/FEATURES.md](docs/FEATURES.md).
 - AI notes every few seconds: key points, open questions and suggested actions.
 - Select any part of the transcript (or press Enter in it) to ask the AI about it.
 - Records the meeting audio to a local WAV file, and exports the session.
+- Show or hide the transcript block (📝) to give the chat more room; transcription keeps running while hidden.
 
 **Meeting context**
 - Set default instructions (📋) for transcript lines, screenshots and selected text, so every answer fits your meeting.
@@ -119,11 +122,10 @@ Click the AI name at the bottom of the window to open Settings again at any time
 
 | Keys | Action |
 |---|---|
-| `Ctrl+Alt+Space` | Show / hide the window |
+| `Ctrl+Alt+Y` | Show / hide the window |
 | `Ctrl+Alt+C` | Take a screenshot and attach it |
-| `Ctrl+Alt+M` | Start a multi-screenshot (take several) |
-| `Ctrl+Alt+F` | Finish the multi-screenshot and send |
 | `Ctrl+Alt+K` | Keystroke protection on / off (`Ctrl+Alt+H` does the same) |
+| `Ctrl+Alt+T` | Click-through on / off: the mouse goes to the window behind Yok-AI |
 | `Ctrl+Alt+X` | Emergency exit (closes and deletes saved settings) |
 
 If another app already uses one of these, Yok-AI shows a one-line warning at start and the rest keep working.
@@ -141,7 +143,7 @@ If another app already uses one of these, Yok-AI shows a one-line warning at sta
 - **No Yok-AI server, account, analytics or telemetry.** The app talks only to the AI provider you chose.
 - Your keys are saved only on your PC in `%LOCALAPPDATA%\YokAI\settings.dat`, encrypted with Windows DPAPI so only your Windows account can read them.
 - Free Windows transcription runs fully on your PC. Audio goes to Azure only if you add your own Azure key.
-- Meeting recordings (`Recordings\*.wav`), your default prompts and an error log stay in `%LOCALAPPDATA%\YokAI`.
+- Your meeting-context prompts are saved in the same encrypted `settings.dat`. Meeting recordings (`Recordings\*.wav`) and an error log stay in `%LOCALAPPDATA%\YokAI`.
 - In Claude Code mode, screenshots are written to a temporary folder for the request and deleted right after.
 
 ## Build from source

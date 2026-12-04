@@ -21,3 +21,4 @@ login_data.dat
 ._*
 .DS_Store
 Thumbs.db
+dist/

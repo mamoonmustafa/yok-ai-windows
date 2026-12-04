@@ -155,9 +155,13 @@ namespace StealthAssistWPF
         private int remainingCredits = 0;
 
         // Default Prompts
+        // Built-in prompts, used until the user saves their own in Meeting context (📋)
+        private const string BuiltInAudioPrompt = "Analyze this meeting participant's statement for key points, concerns, questions, or decisions. Provide brief actionable insights";
+        private const string BuiltInSelectionPrompt = "Analyze this selected transcription text and provide insights";
+
         private string defaultScreenshotPrompt = "";
-        private string defaultAudioPrompt = "Analyze this meeting participant's statement for key points, concerns, questions, or decisions. Provide brief actionable insights";
-        private string defaultSelectionPrompt = "Analyze this selected transcription text and provide insights";
+        private string defaultAudioPrompt = BuiltInAudioPrompt;
+        private string defaultSelectionPrompt = BuiltInSelectionPrompt;
 
         // Cursor handling
         private bool isHidingCursor = false;
@@ -262,7 +266,7 @@ namespace StealthAssistWPF
         private Utilities.NativeMethods.LowLevelKeyboardProc keyboardProc;
         private System.Collections.Generic.HashSet<Key> appHotkeys = new System.Collections.Generic.HashSet<Key>
         {
-            Key.Space, Key.C, Key.X, Key.V, Key.K, // Hotkey keys
+            Key.Y, Key.C, Key.X, Key.V, Key.K, Key.T, // Hotkey keys
         };
 
         // Install paths
@@ -279,7 +283,15 @@ namespace StealthAssistWPF
 
         public MainWindow()
         {
+            // Tooltips and dropdowns are their own windows: hide them from screen capture too.
+            Utilities.NativeMethods.StartHidingPopupsFromCapture();
+
             InitializeComponent();
+
+            // Always show the plain arrow over Yok-AI (no hand, text I-beam or resize pointers).
+            // Yok-AI is invisible in screen shares, so a pointer that changes shape over "nothing"
+            // would give it away. Click-through mode (Ctrl+Alt+T) goes further: see ToggleClickThrough.
+            Mouse.OverrideCursor = Cursors.Arrow;
             //NAudio.MediaFoundation.MediaFoundationApi.Startup();
             MediaFoundationApi.Startup();
 
@@ -430,7 +442,13 @@ namespace StealthAssistWPF
                 BaseUrl = BaseUrlTextBox.Text.Trim(),
                 AzureSpeechKey = AzureKeyBox.Password.Trim(),
                 AzureSpeechRegion = string.IsNullOrWhiteSpace(AzureRegionTextBox.Text) ? "eastus" : AzureRegionTextBox.Text.Trim(),
-                ShowDebugMessages = aiSettings.ShowDebugMessages
+                ShowDebugMessages = aiSettings.ShowDebugMessages,
+                ShowTranscriptPanel = aiSettings.ShowTranscriptPanel,
+                ShowOnScreenKeyboard = aiSettings.ShowOnScreenKeyboard,
+                WindowOpacity = aiSettings.WindowOpacity,
+                AudioPrompt = aiSettings.AudioPrompt,
+                ScreenshotPrompt = aiSettings.ScreenshotPrompt,
+                SelectionPrompt = aiSettings.SelectionPrompt
             };
 
             string problem = new AiClient(updated).ReadyProblem();
@@ -490,9 +508,8 @@ namespace StealthAssistWPF
                 exStyle |= Utilities.NativeMethods.WS_EX_LAYERED | Utilities.NativeMethods.WS_EX_TOOLWINDOW;
                 Utilities.NativeMethods.SetWindowLong(_windowHandle, Utilities.NativeMethods.GWL_EXSTYLE, exStyle);
 
-                // Apply transparency using SetLayeredWindowAttributes instead of WPF's AllowsTransparency
-                // Alpha = 245 gives slight transparency (adjust as needed)
-                SetLayeredWindowAttributes(_windowHandle, 0, 245, LWA_ALPHA);
+                // Apply the user's opacity (slider in the status bar)
+                ApplyWindowAlpha();
 
                 // Now apply the display affinity to hide from screen capture
                 Utilities.NativeMethods.SetWindowDisplayAffinity(_windowHandle, Utilities.NativeMethods.WDA_EXCLUDEFROMCAPTURE);
@@ -599,9 +616,10 @@ namespace StealthAssistWPF
             // If showing the panel, populate text boxes with current default prompts
             if (MeetingContextPanel.Visibility == Visibility.Visible)
             {
-                // Populate text boxes with default prompts
+                // Show the prompts currently in use (all three, so saving never blanks one by accident)
+                AudioPromptTextBox.Text = defaultAudioPrompt;
                 ScreenshotPromptTextBox.Text = defaultScreenshotPrompt;
-                SelectionPromptTextBox.Text = defaultSelectionPrompt;  // ADD THIS LINE
+                SelectionPromptTextBox.Text = defaultSelectionPrompt;
 
                 // Enable save button
                 SaveContextButton.IsEnabled = true;
@@ -617,23 +635,39 @@ namespace StealthAssistWPF
         private void SaveContextButton_Click(object sender, RoutedEventArgs e)
         {
             // Get prompt values from text boxes
-            string audioPrompt = AudioPromptTextBox.Text.Trim();
-            string screenshotPrompt = ScreenshotPromptTextBox.Text.Trim();
-            defaultAudioPrompt = AudioPromptTextBox.Text.Trim();
-            string selectionPrompt = SelectionPromptTextBox.Text.Trim();  // ADD THIS LINE
+            aiSettings.AudioPrompt = AudioPromptTextBox.Text.Trim();
+            aiSettings.ScreenshotPrompt = ScreenshotPromptTextBox.Text.Trim();
+            aiSettings.SelectionPrompt = SelectionPromptTextBox.Text.Trim();
+            ApplySavedPrompts();
 
-            // Set the default prompts
-            defaultScreenshotPrompt = screenshotPrompt;
-            defaultSelectionPrompt = selectionPrompt;  // ADD THIS LINE
+            // Keep them for next time (encrypted on this PC, like the rest of the settings)
+            bool saved = true;
+            try { aiSettings.Save(); }
+            catch { saved = false; }
 
-            // Show indicator that prompts are set
-            ContextActiveIndicator.Visibility = Visibility.Visible;
-
-            // Add an indicator to the UI that prompts are saved
-            AddMessage("Yok-AI", "Default prompts saved successfully.");
+            AddMessage("Yok-AI", saved
+                ? "Default prompts saved. Yok-AI will use them every time it starts."
+                : "Default prompts are set for now, but could not be saved to disk, so they'll reset when Yok-AI restarts.");
 
             // Close the panel
             MeetingContextPanel.Visibility = Visibility.Collapsed;
+        }
+
+        /// <summary>
+        /// Uses the meeting-context prompts saved in settings. An empty transcript or selection prompt
+        /// falls back to the built-in one, so the AI always gets an instruction; the screenshot prompt
+        /// may be empty (it only pre-fills the message box).
+        /// </summary>
+        private void ApplySavedPrompts()
+        {
+            if (aiSettings.AudioPrompt != null)
+                defaultAudioPrompt = string.IsNullOrWhiteSpace(aiSettings.AudioPrompt) ? BuiltInAudioPrompt : aiSettings.AudioPrompt;
+            if (aiSettings.SelectionPrompt != null)
+                defaultSelectionPrompt = string.IsNullOrWhiteSpace(aiSettings.SelectionPrompt) ? BuiltInSelectionPrompt : aiSettings.SelectionPrompt;
+            if (aiSettings.ScreenshotPrompt != null)
+                defaultScreenshotPrompt = aiSettings.ScreenshotPrompt;
+
+            ContextActiveIndicator.Visibility = aiSettings.HasSavedPrompts ? Visibility.Visible : Visibility.Collapsed;
         }
 
         private void HelpButton_Click(object sender, RoutedEventArgs e)
@@ -754,6 +788,22 @@ namespace StealthAssistWPF
             MemoryToggleButton.Foreground = (SolidColorBrush)FindResource("TextSecondaryBrush");
             MemoryToggleButton.ToolTip = "Chat Memory: OFF";
 
+            // Show or hide the transcript block as the user last left it
+            ApplyTranscriptPanelVisibility();
+
+            // Meeting-context prompts the user saved last time
+            ApplySavedPrompts();
+
+            // Build the on-screen keyboard and show it if the user left it on
+            BuildOnScreenKeyboard();
+            ApplyOnScreenKeyboardVisibility();
+
+            // Opacity slider starts at the user's saved value
+            OpacitySlider.Value = ClampOpacity(aiSettings.WindowOpacity);
+            OpacityValueText.Text = (int)OpacitySlider.Value + "%";
+            opacitySliderReady = true;
+            ApplyWindowAlpha();
+
             // Add to Window_Loaded method at the end
             this.SizeChanged += MainWindow_SizeChanged;
 
@@ -772,6 +822,33 @@ namespace StealthAssistWPF
 
         private async void Window_Closing(object sender, System.ComponentModel.CancelEventArgs e)
         {
+            // Finish any delayed opacity save now, before anything below can yield. Done this way, it
+            // can never run after an emergency exit has deleted the settings (AiSettings also refuses
+            // to save once Delete() ran).
+            if (opacitySaveTimer != null && opacitySaveTimer.IsEnabled)
+            {
+                opacitySaveTimer.Stop();
+                try { aiSettings.Save(); } catch { /* not critical */ }
+            }
+
+            // Emergency exit: wipe the settings and keys FIRST, synchronously. Everything after the
+            // await below may run late or never (the app is shutting down), and by then Ctrl+Alt+X
+            // is no longer held, so this must not wait. The key check stays as a fallback.
+            if (isEmergencyExit ||
+                (Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Alt) && Keyboard.IsKeyDown(Key.X)))
+            {
+                try { AiSettings.Delete(); } catch { /* Silent fail */ }
+            }
+
+            // Release the keyboard hooks and shortcuts before awaiting too, for the same reason
+            if (keyboardHookId != IntPtr.Zero)
+            {
+                Utilities.NativeMethods.UnhookWindowsHookEx(keyboardHookId);
+                keyboardHookId = IntPtr.Zero;
+            }
+            Utilities.NativeMethods.StopHidingPopupsFromCapture();
+            UnregisterAllHotkeys();
+
             if (RealtimeTranscriptionDisplay != null)
             {
                 RealtimeTranscriptionDisplay.PreviewKeyDown -= TranscriptionDisplay_KeyDown;
@@ -787,31 +864,15 @@ namespace StealthAssistWPF
             {
                 await StopRealtimeTranscription();
             }
-            // Clean up resources
-            if (keyboardHookId != IntPtr.Zero)
-            {
-                Utilities.NativeMethods.UnhookWindowsHookEx(keyboardHookId);
-                keyboardHookId = IntPtr.Zero;
-            }
-            // Unregister hotkeys
-            UnregisterAllHotkeys();
 
-            // If it's an emergency exit, consider clearing the login data
-            if (Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Alt) && Keyboard.IsKeyDown(Key.X))
-            {
-                try
-                {
-                    AiSettings.Delete();
-                }
-                catch
-                {
-                    // Silent fail
-                }
-            }
-            //NAudio.MediaFoundation.MediaFoundationApi.Shutdown();
-            
             MediaFoundationApi.Shutdown();
         }
+
+        // Set when Ctrl+Alt+X closes the app, so Window_Closing wipes the settings
+        private bool isEmergencyExit = false;
+
+        // The window that was active right before Yok-AI (from WM_ACTIVATE), given focus back on hide
+        private IntPtr previousForegroundWindow = IntPtr.Zero;
 
         private void TitleBar_MouseDown(object sender, MouseButtonEventArgs e)
         {
@@ -846,10 +907,8 @@ namespace StealthAssistWPF
             {
                 if (Keyboard.Modifiers == ModifierKeys.Control)
                 {
-                    // Ctrl+Enter: Insert newline
-                    int caretIndex = UserInput.CaretIndex;
-                    UserInput.Text = UserInput.Text.Insert(caretIndex, "\n");
-                    UserInput.CaretIndex = caretIndex + 1;
+                    // Ctrl+Enter: Insert newline (replacing any selected text)
+                    InsertTextAtCaret(UserInput, "\n");
                 }
                 else if (Keyboard.Modifiers == ModifierKeys.None)
                 {
@@ -1043,7 +1102,7 @@ namespace StealthAssistWPF
                 isRealtimeTranscriptionActive = true;
                 sessionStartTime = DateTime.Now;
                 UpdateTranscriptionUI();
-                RealtimeTranscriptionPanel.Visibility = Visibility.Visible;
+                ApplyTranscriptPanelVisibility();
 
                 lock (billingLock)
                 {
@@ -2360,7 +2419,7 @@ namespace StealthAssistWPF
                     Utilities.NativeMethods.SetWindowLong(_windowHandle, Utilities.NativeMethods.GWL_EXSTYLE, exStyle);
 
                     // Set transparency using SetLayeredWindowAttributes instead of WPF's AllowsTransparency
-                    SetLayeredWindowAttributes(_windowHandle, 0, 245, LWA_ALPHA);
+                    ApplyWindowAlpha();
 
                     // Set the window to be excluded from capture
                     bool result = Utilities.NativeMethods.SetWindowDisplayAffinity(_windowHandle, Utilities.NativeMethods.WDA_EXCLUDEFROMCAPTURE);
@@ -2401,7 +2460,7 @@ namespace StealthAssistWPF
                     Utilities.NativeMethods.SetWindowLong(_windowHandle, Utilities.NativeMethods.GWL_EXSTYLE, exStyle);
 
                     // Always reapply transparency
-                    SetLayeredWindowAttributes(_windowHandle, 0, 245, LWA_ALPHA);
+                    ApplyWindowAlpha();
 
                     // Reapply display affinity
                     Utilities.NativeMethods.SetWindowDisplayAffinity(_windowHandle, Utilities.NativeMethods.WDA_EXCLUDEFROMCAPTURE);
@@ -2412,6 +2471,22 @@ namespace StealthAssistWPF
         private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
         {
             const int WM_HOTKEY = 0x0312;
+
+            // Remember which window was active just before Yok-AI, so hiding Yok-AI (Ctrl+Alt+Y) can hand
+            // the keyboard back to exactly that app. lParam is the window losing activation.
+            const int WM_ACTIVATE = 0x0006;
+            if (msg == WM_ACTIVATE && (wParam.ToInt64() & 0xFFFF) != 0 && lParam != IntPtr.Zero && lParam != _windowHandle)
+            {
+                previousForegroundWindow = lParam;
+            }
+
+            // Keep the plain arrow everywhere on the window, including the resize edges and grip
+            if (msg == Utilities.NativeMethods.WM_SETCURSOR)
+            {
+                Utilities.NativeMethods.SetArrowCursor();
+                handled = true;
+                return (IntPtr)1;
+            }
 
             if (msg == WM_HOTKEY)
             {
@@ -2430,6 +2505,9 @@ namespace StealthAssistWPF
                         case Utilities.NativeMethods.HOTKEY_TOGGLE_UI:
                             ToggleVisibility();
                             break;
+                        case Utilities.NativeMethods.HOTKEY_CLICK_THROUGH:
+                            ToggleClickThrough();
+                            break;
                         case Utilities.NativeMethods.HOTKEY_SCREEN_CAPTURE:
                             CaptureScreen();
                             break;
@@ -2441,6 +2519,8 @@ namespace StealthAssistWPF
                             }
                             else
                             {
+                                // Mark it now: Window_Closing must not rely on Ctrl+Alt+X still being held
+                                isEmergencyExit = true;
                                 this.Close();
                                 System.Windows.Application.Current.Shutdown();
                             }
@@ -2466,18 +2546,19 @@ namespace StealthAssistWPF
             uint mods = Utilities.NativeMethods.MOD_CONTROL | Utilities.NativeMethods.MOD_ALT;
             var hotkeys = new (int id, uint vk, string label)[]
             {
-                (Utilities.NativeMethods.HOTKEY_TOGGLE_UI, Utilities.NativeMethods.VK_SPACE, "Ctrl+Alt+Space"),
+                (Utilities.NativeMethods.HOTKEY_TOGGLE_UI, Utilities.NativeMethods.VK_Y, "Ctrl+Alt+Y"),
                 (Utilities.NativeMethods.HOTKEY_SCREEN_CAPTURE, Utilities.NativeMethods.VK_C, "Ctrl+Alt+C"),
                 (Utilities.NativeMethods.HOTKEY_EMERGENCY_EXIT, Utilities.NativeMethods.VK_X, "Ctrl+Alt+X"),
-                (Utilities.NativeMethods.HOTKEY_MULTI_CAPTURE_START, (uint)'M', "Ctrl+Alt+M"),
-                (Utilities.NativeMethods.HOTKEY_MULTI_CAPTURE_FINISH, (uint)'F', "Ctrl+Alt+F"),
                 (Utilities.NativeMethods.HOTKEY_KEYSTROKE_HIDE, (uint)'K', "Ctrl+Alt+K"),
+                (Utilities.NativeMethods.HOTKEY_CLICK_THROUGH, Utilities.NativeMethods.VK_T, "Ctrl+Alt+T"),
                 (Utilities.NativeMethods.HOTKEY_CURSOR_HIDE, (uint)'H', "Ctrl+Alt+H"),
             };
             var failed = new List<string>();
             foreach (var h in hotkeys)
             {
-                if (!Utilities.NativeMethods.RegisterHotKey(_windowHandle, h.id, mods, h.vk)) failed.Add(h.label);
+                bool ok = Utilities.NativeMethods.RegisterHotKey(_windowHandle, h.id, mods, h.vk);
+                if (!ok) failed.Add(h.label);
+                if (h.id == Utilities.NativeMethods.HOTKEY_CLICK_THROUGH) clickThroughHotkeyRegistered = ok;
             }
             if (failed.Count > 0)
             {
@@ -2491,9 +2572,8 @@ namespace StealthAssistWPF
             Utilities.NativeMethods.UnregisterHotKey(_windowHandle, Utilities.NativeMethods.HOTKEY_TOGGLE_UI);
             Utilities.NativeMethods.UnregisterHotKey(_windowHandle, Utilities.NativeMethods.HOTKEY_SCREEN_CAPTURE);
             Utilities.NativeMethods.UnregisterHotKey(_windowHandle, Utilities.NativeMethods.HOTKEY_EMERGENCY_EXIT);
-            Utilities.NativeMethods.UnregisterHotKey(_windowHandle, Utilities.NativeMethods.HOTKEY_MULTI_CAPTURE_START);
-            Utilities.NativeMethods.UnregisterHotKey(_windowHandle, Utilities.NativeMethods.HOTKEY_MULTI_CAPTURE_FINISH);
             Utilities.NativeMethods.UnregisterHotKey(_windowHandle, Utilities.NativeMethods.HOTKEY_KEYSTROKE_HIDE);
+            Utilities.NativeMethods.UnregisterHotKey(_windowHandle, Utilities.NativeMethods.HOTKEY_CLICK_THROUGH);
             Utilities.NativeMethods.UnregisterHotKey(_windowHandle, Utilities.NativeMethods.HOTKEY_CURSOR_HIDE);
         }
 
@@ -2514,6 +2594,14 @@ namespace StealthAssistWPF
                 // Make almost transparent with blur
                 MainBorder.Effect = new BlurEffect { Radius = 1 };
                 MainBorder.Opacity = 0.05;
+
+                // The shrunk window is still a real window. If it kept keyboard focus, everything the
+                // user types would vanish into an invisible box. Hand focus back to the app below.
+                Keyboard.ClearFocus();
+                if (Utilities.NativeMethods.GetForegroundWindow() == _windowHandle)
+                {
+                    Utilities.NativeMethods.ActivateWindowBelow(_windowHandle, previousForegroundWindow);
+                }
             }
             else
             {
@@ -2591,10 +2679,13 @@ namespace StealthAssistWPF
                 int vkCode = Marshal.ReadInt32(lParam);
                 Key key = KeyInterop.KeyFromVirtualKey(vkCode);
 
+                // Read the real keyboard state: WPF's Keyboard.Modifiers can be stale inside a
+                // low-level hook, especially while Yok-AI is not the foreground app.
+                bool ctrlDown = Utilities.NativeMethods.IsCtrlDown;
+                bool altDown = Utilities.NativeMethods.IsAltDown;
+
                 // Check if this is the Ctrl+Alt+K hotkey combination
-                bool isCtrlAltK = (Keyboard.Modifiers & ModifierKeys.Control) != 0 &&
-                                  (Keyboard.Modifiers & ModifierKeys.Alt) != 0 &&
-                                  key == Key.K;
+                bool isCtrlAltK = ctrlDown && altDown && key == Key.K;
 
                 // ALWAYS handle Ctrl+Alt+K toggle hotkey first, regardless of any other conditions
                 if (isCtrlAltK && wParam.ToInt32() == Utilities.NativeMethods.WM_KEYDOWN)
@@ -2608,9 +2699,21 @@ namespace StealthAssistWPF
                     return (IntPtr)1;
                 }
 
+                // Safety net for click-through: if another app owns Ctrl+Alt+T, RegisterHotKey failed and
+                // WM_HOTKEY never arrives, so while click-through is on (when nothing in Yok-AI can be
+                // clicked) catch Ctrl+Alt+T here instead. Without this the user would be stuck.
+                if (isClickThrough && !clickThroughHotkeyRegistered
+                    && ctrlDown && altDown && key == Key.T
+                    && wParam.ToInt32() == Utilities.NativeMethods.WM_KEYDOWN)
+                {
+                    Dispatcher.BeginInvoke(new Action(() => {
+                        if (isClickThrough) ToggleClickThrough();
+                    }));
+                    return (IntPtr)1;
+                }
+
                 // Handle other Ctrl+Alt hotkeys
-                bool isCtrlAlt = (Keyboard.Modifiers & ModifierKeys.Control) != 0 &&
-                                 (Keyboard.Modifiers & ModifierKeys.Alt) != 0;
+                bool isCtrlAlt = ctrlDown && altDown;
 
                 if (isCtrlAlt && appHotkeys.Contains(key) && key != Key.K) // Skip K as we handled it above
                 {
@@ -2618,41 +2721,117 @@ namespace StealthAssistWPF
                     return Utilities.NativeMethods.CallNextHookEx(keyboardHookId, nCode, wParam, lParam);
                 }
 
-                // Enhanced protection mode for other keystrokes
-                if (isEnhancedKeyProtectionActive)
+                // Enhanced protection mode: swallow only plain typing that is really going into
+                // Yok-AI's visible message box. Everything else (other apps, a hidden Yok-AI,
+                // shortcuts, Alt+Tab, Win, Esc, F-keys) always passes through untouched, so the
+                // keyboard can never get "stuck" on Yok-AI.
+                if (isEnhancedKeyProtectionActive
+                    && wParam.ToInt32() == Utilities.NativeMethods.WM_KEYDOWN
+                    && !ctrlDown && !altDown && !Utilities.NativeMethods.IsWinDown
+                    && IsTypingIntoYokAi())
                 {
-                    if (wParam.ToInt32() == Utilities.NativeMethods.WM_KEYDOWN)
+                    // Shift, Caps Lock and the like just pass through. They don't type anything, and
+                    // Shift may be pressed between an accent (dead key) and its letter, as in ' + Shift+E = É.
+                    if (Utilities.NativeMethods.IsModifierOrLockKey((uint)vkCode))
+                        return Utilities.NativeMethods.CallNextHookEx(keyboardHookId, nCode, wParam, lParam);
+
+                    // Enter sends the message
+                    if (key == Key.Enter && !Utilities.NativeMethods.IsShiftDown)
                     {
-                        // Check for Enter key in main input when protection is active
-                        if (this.IsActive && UserInput.IsFocused && key == Key.Enter && Keyboard.Modifiers == ModifierKeys.None)
-                        {
-                            // Handle Enter key to send message and clear focus
-                            Dispatcher.BeginInvoke(new Action(() => {
-                                SendMessageAndClearFocus();
-                            }));
-
-                            return (IntPtr)1;
-                        }
-
-                        // Only process normal keys if we have focus AND a text box is focused
-                        if (this.IsActive && UserInput.IsFocused)
-                        {
-                            // Skip processing if it's our toggle hotkey
-                            if (!isCtrlAltK)
-                            {
-                                Dispatcher.Invoke(() => {
-                                    ProcessKeyForTextBox(key);
-                                });
-                                // Block the keystroke
-                                return (IntPtr)1;
-                            }
-                        }
+                        hasPendingDeadKey = false;
+                        Dispatcher.BeginInvoke(new Action(() => {
+                            SendMessageAndClearFocus();
+                        }));
+                        return (IntPtr)1;
                     }
+
+                    // Backspace, Delete and Left/Right: edit the text ourselves
+                    if (IsProtectedEditKey(key))
+                    {
+                        hasPendingDeadKey = false; // like Windows: Backspace cancels a waiting accent
+                        Dispatcher.Invoke(() => {
+                            ProcessKeyForTextBox(key);
+                        });
+                        return (IntPtr)1;
+                    }
+
+                    // Any key that types a character: turn it into text with the user's own keyboard
+                    // layout, Shift and Caps Lock (so Urdu, symbols and capitals all come out right),
+                    // type it ourselves and block it for everything else.
+                    uint scanCode = (uint)Marshal.ReadInt32(lParam, 4);
+                    bool isDeadKey;
+                    string text = Utilities.NativeMethods.TranslateKeyToText((uint)vkCode, scanCode, out isDeadKey);
+
+                    if (hasPendingDeadKey && (isDeadKey || text != null))
+                    {
+                        // An accent typed just before: combine it with this key (' then e gives é,
+                        // ' then s gives 's), exactly as Windows would.
+                        hasPendingDeadKey = false;
+                        text = Utilities.NativeMethods.ComposeDeadKey(pendingDeadVk, pendingDeadScanCode, pendingDeadKeyState,
+                                                                      (uint)vkCode, scanCode) ?? text;
+                    }
+                    else if (isDeadKey)
+                    {
+                        // An accent key (US-International, French, German...): remember it and wait for the next key
+                        hasPendingDeadKey = true;
+                        pendingDeadVk = (uint)vkCode;
+                        pendingDeadScanCode = scanCode;
+                        pendingDeadKeyState = Utilities.NativeMethods.CurrentKeyState();
+                        return (IntPtr)1;
+                    }
+
+                    if (!string.IsNullOrEmpty(text))
+                    {
+                        Dispatcher.Invoke(() => {
+                            if (UserInput.IsFocused) InsertTextAtCaret(UserInput, text);
+                        });
+                        return (IntPtr)1;
+                    }
+
+                    // Anything else (Up/Down, Home/End...) goes to the message box normally
+                    hasPendingDeadKey = false;
+                }
+                else if ((wParam.ToInt32() == Utilities.NativeMethods.WM_KEYDOWN || wParam.ToInt32() == WM_SYSKEYDOWN)
+                         && !Utilities.NativeMethods.IsModifierOrLockKey((uint)vkCode))
+                {
+                    // Typing somewhere else, or a shortcut: forget any accent waiting from before
+                    hasPendingDeadKey = false;
                 }
             }
 
             // For all other cases, pass the keystroke normally
             return Utilities.NativeMethods.CallNextHookEx(keyboardHookId, nCode, wParam, lParam);
+        }
+
+        // Accent (dead key) typed under keystroke protection, waiting to be combined with the next key
+        private const int WM_SYSKEYDOWN = 0x0104;
+        private bool hasPendingDeadKey = false;
+        private uint pendingDeadVk, pendingDeadScanCode;
+        private byte[] pendingDeadKeyState;
+
+        /// <summary>
+        /// True only when the user is really typing into Yok-AI: its window is the foreground window
+        /// (checked with Windows itself, not WPF's IsActive), it is not shrunk/hidden with Ctrl+Alt+Y,
+        /// and the message box has keyboard focus.
+        /// </summary>
+        private bool IsTypingIntoYokAi()
+        {
+            return !isMinimized
+                && this.IsVisible
+                && _windowHandle != IntPtr.Zero
+                && Utilities.NativeMethods.GetForegroundWindow() == _windowHandle
+                && UserInput.IsKeyboardFocused;
+        }
+
+        /// <summary>Editing keys that keystroke protection handles itself (via ProcessKeyForTextBox).</summary>
+        private static bool IsProtectedEditKey(Key key)
+        {
+            if (key == Key.Back || key == Key.Delete) return true;
+
+            // Shift+Left/Right selects text: let the text box handle that the normal way
+            if (key == Key.Left || key == Key.Right) return !Utilities.NativeMethods.IsShiftDown;
+
+            return false;
         }
         
         // Process keys directly for our active text box
@@ -2710,11 +2889,17 @@ namespace StealthAssistWPF
                             HandleDelete(activeTextBox);
                             break;
                         case Key.Left:
-                            if (activeTextBox.CaretIndex > 0)
+                            // With text selected, Left jumps to the start of the selection (like a normal text box)
+                            if (activeTextBox.SelectionLength > 0)
+                                activeTextBox.CaretIndex = activeTextBox.SelectionStart;
+                            else if (activeTextBox.CaretIndex > 0)
                                 activeTextBox.CaretIndex--;
                             break;
                         case Key.Right:
-                            if (activeTextBox.CaretIndex < activeTextBox.Text.Length)
+                            // With text selected, Right jumps to the end of the selection
+                            if (activeTextBox.SelectionLength > 0)
+                                activeTextBox.CaretIndex = activeTextBox.SelectionStart + activeTextBox.SelectionLength;
+                            else if (activeTextBox.CaretIndex < activeTextBox.Text.Length)
                                 activeTextBox.CaretIndex++;
                             break;
 
@@ -2772,17 +2957,36 @@ namespace StealthAssistWPF
             });
         }
 
-        // Helper method to insert text at the current caret position of the specified textbox
+        // These helpers type and delete for keystroke protection and the on-screen keyboard, so they
+        // must behave like a normal text box: typing over selected text replaces it, and Backspace or
+        // Delete with text selected removes the whole selection, not just one character.
+
+        // Removes the selected text (if any). Returns true if something was selected.
+        private static bool DeleteSelection(TextBox textBox)
+        {
+            int length = textBox.SelectionLength;
+            if (length <= 0) return false;
+
+            int start = textBox.SelectionStart;
+            textBox.Text = textBox.Text.Remove(start, length);
+            textBox.CaretIndex = start;
+            return true;
+        }
+
+        // Inserts text at the caret, replacing the selected text if there is any
         private void InsertTextAtCaret(TextBox textBox, string text)
         {
+            DeleteSelection(textBox);
             int caretIndex = textBox.CaretIndex;
             textBox.Text = textBox.Text.Insert(caretIndex, text);
             textBox.CaretIndex = caretIndex + text.Length;
         }
 
-        // Helper method to handle backspace key for the specified textbox
+        // Backspace: removes the selection, or the character before the caret
         private void HandleBackspace(TextBox textBox)
         {
+            if (DeleteSelection(textBox)) return;
+
             int caretIndex = textBox.CaretIndex;
             if (caretIndex > 0)
             {
@@ -2791,9 +2995,11 @@ namespace StealthAssistWPF
             }
         }
 
-        // Helper method to handle delete key for the specified textbox
+        // Delete: removes the selection, or the character after the caret
         private void HandleDelete(TextBox textBox)
         {
+            if (DeleteSelection(textBox)) return;
+
             int caretIndex = textBox.CaretIndex;
             if (caretIndex < textBox.Text.Length)
             {
@@ -4491,6 +4697,250 @@ namespace StealthAssistWPF
             return richTextBox;
         }
 
+        private void TranscriptToggleButton_Click(object sender, RoutedEventArgs e)
+        {
+            aiSettings.ShowTranscriptPanel = !aiSettings.ShowTranscriptPanel;
+            ApplyTranscriptPanelVisibility();
+
+            try { aiSettings.Save(); }
+            catch { /* Not critical: the choice just won't be remembered next time. */ }
+        }
+
+        /// <summary>
+        /// Shows or hides the Live Meeting Transcription block. Hiding it only hides the block:
+        /// a running transcription keeps going in the background.
+        /// </summary>
+        private void ApplyTranscriptPanelVisibility()
+        {
+            bool show = aiSettings.ShowTranscriptPanel;
+            RealtimeTranscriptionPanel.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+            TranscriptToggleButton.Foreground = (SolidColorBrush)FindResource(show ? "AccentBlueBrush" : "TextSecondaryBrush");
+            TranscriptToggleButton.ToolTip = show ? "Hide Live Transcript" : "Show Live Transcript";
+        }
+
+        #region Window opacity and click-through
+
+        private bool opacitySliderReady = false;
+        private DispatcherTimer opacitySaveTimer;
+        private bool isClickThrough = false;
+        private bool clickThroughHotkeyRegistered = false; // false: another app owns Ctrl+Alt+T
+
+        private static int ClampOpacity(int percent) => Math.Max(20, Math.Min(100, percent));
+
+        /// <summary>
+        /// Applies the user's opacity. The window uses AllowsTransparency="True", so WPF itself keeps
+        /// it a layered window and Window.Opacity works. (Calling SetLayeredWindowAttributes here
+        /// would break WPF's rendering, and with AllowsTransparency off WPF strips WS_EX_LAYERED,
+        /// which is why the old fixed 96% never took effect.)
+        /// </summary>
+        private void ApplyWindowAlpha()
+        {
+            this.Opacity = ClampOpacity(aiSettings.WindowOpacity) / 100.0;
+        }
+
+        private void OpacitySlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+        {
+            if (!opacitySliderReady) return; // ignore the value set while the window is loading
+
+            aiSettings.WindowOpacity = ClampOpacity((int)Math.Round(OpacitySlider.Value));
+            OpacityValueText.Text = aiSettings.WindowOpacity + "%";
+            ApplyWindowAlpha();
+
+            // Save once the user stops dragging, not on every pixel
+            if (opacitySaveTimer == null)
+            {
+                opacitySaveTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(600) };
+                opacitySaveTimer.Tick += (s, args) =>
+                {
+                    opacitySaveTimer.Stop();
+                    try { aiSettings.Save(); } catch { /* not critical */ }
+                };
+            }
+            opacitySaveTimer.Stop();
+            opacitySaveTimer.Start();
+        }
+
+        private void ClickThroughButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (!isClickThrough) ToggleClickThrough();
+        }
+
+        /// <summary>
+        /// Click-through: the mouse goes straight through Yok-AI to the window behind it. The pointer
+        /// is then exactly what that window shows (I-beam over text, hand over links...), so a screen
+        /// share sees nothing unusual. Clicks and scrolling also go to the window behind. To type in
+        /// Yok-AI, press Ctrl+Alt+T again: click-through turns off and the cursor goes to the message box.
+        /// </summary>
+        private void ToggleClickThrough()
+        {
+            if (_windowHandle == IntPtr.Zero) return;
+            isClickThrough = !isClickThrough;
+
+            int exStyle = Utilities.NativeMethods.GetWindowLong(_windowHandle, Utilities.NativeMethods.GWL_EXSTYLE);
+            exStyle |= Utilities.NativeMethods.WS_EX_LAYERED; // required for click-through
+            if (isClickThrough) exStyle |= Utilities.NativeMethods.WS_EX_TRANSPARENT;
+            else exStyle &= ~Utilities.NativeMethods.WS_EX_TRANSPARENT;
+            Utilities.NativeMethods.SetWindowLong(_windowHandle, Utilities.NativeMethods.GWL_EXSTYLE, exStyle);
+            ApplyWindowAlpha();
+
+            ClickThroughIndicator.Visibility = isClickThrough ? Visibility.Visible : Visibility.Collapsed;
+            ClickThroughButton.Foreground = (SolidColorBrush)FindResource(isClickThrough ? "AccentBlueBrush" : "TextSecondaryBrush");
+
+            AddMessage("Yok-AI", isClickThrough
+                ? "Click-through on: the mouse now goes to the window behind Yok-AI, and the pointer looks exactly like that window's. Press Ctrl+Alt+T to type in Yok-AI or click it again."
+                : "Click-through off: you can click Yok-AI again, and the cursor is in the message box.");
+
+            // While click-through is on, nothing in Yok-AI can be clicked, so there'd be no way to start
+            // typing in it. Turning it off therefore brings Yok-AI to the front with the cursor in the
+            // message box, ready to type.
+            if (!isClickThrough && !isMinimized)
+            {
+                Activate();
+                UserInput.Focus();
+                UserInput.CaretIndex = UserInput.Text.Length;
+            }
+        }
+
+        #endregion
+
+        #region On-screen keyboard (type with the mouse, nothing goes through the real keyboard)
+
+        // Each key carries the character it types unshifted and shifted, e.g. "a","A" or "1","!".
+        // Clicking a key inserts that character straight into the message box, so no physical key
+        // is ever pressed and nothing that watches the keyboard (whenever it started) can see it.
+        private bool onScreenShift = false;
+        private readonly System.Collections.Generic.List<Button> characterKeys = new System.Collections.Generic.List<Button>();
+
+        private static readonly string[][] KeyRows = new[]
+        {
+            new[] { "`~", "1!", "2@", "3#", "4$", "5%", "6^", "7&", "8*", "9(", "0)", "-_", "=+" },
+            new[] { "qQ", "wW", "eE", "rR", "tT", "yY", "uU", "iI", "oO", "pP", "[{", "]}", "\\|" },
+            new[] { "aA", "sS", "dD", "fF", "gG", "hH", "jJ", "kK", "lL", ";:", "'\"" },
+            new[] { "zZ", "xX", "cC", "vV", "bB", "nN", "mM", ",<", ".>", "/?" },
+        };
+
+        private void BuildOnScreenKeyboard()
+        {
+            if (KeyboardRows == null || KeyboardRows.Children.Count > 0) return;
+
+            foreach (string[] row in KeyRows)
+                KeyboardRows.Children.Add(BuildKeyRow(row));
+
+            // Bottom row: Shift, Space, Backspace, Enter
+            var bottom = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 1, 0, 0) };
+            bottom.Children.Add(MakeSpecialKey("Shift", 70, (s, e) => { onScreenShift = !onScreenShift; UpdateShiftVisual(); }));
+            bottom.Children.Add(MakeSpecialKey("Space", 180, (s, e) => TypeFromKeyboard(" ")));
+            bottom.Children.Add(MakeSpecialKey("Back", 70, (s, e) => { HandleBackspace(UserInput); KeepCaret(); }));
+            bottom.Children.Add(MakeSpecialKey("Enter", 90, (s, e) => SendMessageFromOnScreen()));
+            KeyboardRows.Children.Add(bottom);
+            UpdateShiftVisual();
+        }
+
+        private StackPanel BuildKeyRow(string[] keys)
+        {
+            var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
+            foreach (string pair in keys)
+            {
+                string lower = pair.Substring(0, 1);
+                var key = MakeKeyButton(lower);
+                key.Tag = pair;
+                key.Click += LetterOrSymbolKey_Click;
+                characterKeys.Add(key); // every character key, so Shift relabels symbols too (2 -> @)
+                row.Children.Add(key);
+            }
+            return row;
+        }
+
+        private Button MakeKeyButton(string content)
+        {
+            return new Button
+            {
+                Content = content,
+                Width = 34,
+                Height = 32,
+                Margin = new Thickness(1),
+                Focusable = false, // never take focus away from the message box
+                Cursor = System.Windows.Input.Cursors.Hand,
+                FontSize = 13,
+                Foreground = (SolidColorBrush)FindResource("TextPrimaryBrush"),
+                Background = (SolidColorBrush)FindResource("BackgroundLightBrush"),
+                BorderBrush = (SolidColorBrush)FindResource("BorderDarkBrush"),
+                BorderThickness = new Thickness(1)
+            };
+        }
+
+        private Button MakeSpecialKey(string label, double width, RoutedEventHandler onClick)
+        {
+            var b = MakeKeyButton(label);
+            b.Width = width;
+            b.FontSize = 12;
+            b.Click += onClick;
+            return b;
+        }
+
+        private void LetterOrSymbolKey_Click(object sender, RoutedEventArgs e)
+        {
+            string pair = (sender as Button)?.Tag as string;
+            if (string.IsNullOrEmpty(pair)) return;
+            string ch = onScreenShift ? pair.Substring(1, 1) : pair.Substring(0, 1);
+            TypeFromKeyboard(ch);
+
+            if (onScreenShift) // Shift acts for one key, like a phone keyboard
+            {
+                onScreenShift = false;
+                UpdateShiftVisual();
+            }
+        }
+
+        private void TypeFromKeyboard(string text)
+        {
+            InsertTextAtCaret(UserInput, text);
+            KeepCaret();
+        }
+
+        // Keep the caret blinking in the message box so the next real-keyboard key still works too.
+        private void KeepCaret()
+        {
+            if (!UserInput.IsKeyboardFocused)
+                UserInput.Focus();
+        }
+
+        private void SendMessageFromOnScreen()
+        {
+            if (!string.IsNullOrWhiteSpace(UserInput.Text))
+                SendMessage();
+        }
+
+        private void UpdateShiftVisual()
+        {
+            foreach (Button key in characterKeys)
+            {
+                string pair = key.Tag as string;
+                if (pair != null)
+                    key.Content = onScreenShift ? pair.Substring(1, 1) : pair.Substring(0, 1);
+            }
+        }
+
+        private void KeyboardToggleButton_Click(object sender, RoutedEventArgs e)
+        {
+            aiSettings.ShowOnScreenKeyboard = !aiSettings.ShowOnScreenKeyboard;
+            ApplyOnScreenKeyboardVisibility();
+
+            try { aiSettings.Save(); }
+            catch { /* Not critical: the choice just won't be remembered next time. */ }
+        }
+
+        private void ApplyOnScreenKeyboardVisibility()
+        {
+            bool show = aiSettings.ShowOnScreenKeyboard;
+            OnScreenKeyboardPanel.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+            KeyboardToggleButton.Foreground = (SolidColorBrush)FindResource(show ? "AccentBlueBrush" : "TextSecondaryBrush");
+            KeyboardToggleButton.ToolTip = show ? "Hide on-screen keyboard" : "Show on-screen keyboard";
+            if (show) KeepCaret();
+        }
+
+        #endregion
+
         private void MemoryToggleButton_Click(object sender, RoutedEventArgs e)
         {
             isChatMemoryEnabled = !isChatMemoryEnabled;
@@ -4817,7 +5267,7 @@ namespace StealthAssistWPF
                     Utilities.NativeMethods.SetWindowLong(_windowHandle, Utilities.NativeMethods.GWL_EXSTYLE, exStyle);
 
                     // Reapply transparency
-                    SetLayeredWindowAttributes(_windowHandle, 0, 245, LWA_ALPHA);
+                    ApplyWindowAlpha();
 
                     // Reapply display affinity (anti-capture)
                     Utilities.NativeMethods.SetWindowDisplayAffinity(_windowHandle, Utilities.NativeMethods.WDA_EXCLUDEFROMCAPTURE);

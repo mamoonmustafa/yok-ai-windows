@@ -271,6 +271,7 @@ namespace StealthAssistWPF.Utilities
         public const uint MOD_CONTROL = 0x0002;
         public const uint MOD_SHIFT = 0x0004;
         public const uint VK_SPACE = 0x20;
+        public const uint VK_Y = 0x59;
         public const uint VK_C = 0x43;
         public const uint VK_X = 0x58;
         public const uint VK_V = 0x56;
@@ -296,6 +297,234 @@ namespace StealthAssistWPF.Utilities
         public const int HOTKEY_CURSOR_HIDE = 8;
         public const int HOTKEY_STEALTH_MODE = 9;
         public const int HOTKEY_OPACITY_TOGGLE = 10;  // Use a number that isn't already used
+        public const int HOTKEY_CLICK_THROUGH = 11;
+        public const uint VK_T = 0x54;
         public const uint VK_O = 0x4F;                // Virtual key code for 'O'
+
+        #region Cursor
+
+        public const int WM_SETCURSOR = 0x0020;
+        private const int IDC_ARROW = 32512;
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr LoadCursor(IntPtr hInstance, int lpCursorName);
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr SetCursor(IntPtr hCursor);
+
+        /// <summary>Shows the standard Windows arrow pointer.</summary>
+        public static void SetArrowCursor() => SetCursor(LoadCursor(IntPtr.Zero, IDC_ARROW));
+
+        #endregion
+
+        #region Focus and real keyboard state (used by keystroke protection)
+
+        [DllImport("user32.dll")]
+        public static extern IntPtr GetForegroundWindow();
+
+        [DllImport("user32.dll")]
+        public static extern bool SetForegroundWindow(IntPtr hWnd);
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr GetWindow(IntPtr hWnd, uint uCmd);
+
+        [DllImport("user32.dll")]
+        private static extern short GetAsyncKeyState(int vKey);
+
+        private const uint GW_HWNDNEXT = 2;
+        private const int VK_SHIFT = 0x10, VK_CONTROL = 0x11, VK_MENU = 0x12, VK_LWIN = 0x5B, VK_RWIN = 0x5C;
+
+        /// <summary>True while the key is physically held down right now (not WPF's cached view).</summary>
+        public static bool IsKeyDown(int vk) => (GetAsyncKeyState(vk) & 0x8000) != 0;
+
+        public static bool IsCtrlDown => IsKeyDown(VK_CONTROL);
+        public static bool IsAltDown => IsKeyDown(VK_MENU);
+        public static bool IsShiftDown => IsKeyDown(VK_SHIFT);
+        public static bool IsWinDown => IsKeyDown(VK_LWIN) || IsKeyDown(VK_RWIN);
+
+        [DllImport("user32.dll")]
+        private static extern bool IsWindow(IntPtr hWnd);
+
+        /// <summary>
+        /// Gives keyboard focus back to the app the user was in before, so hiding Yok-AI never leaves the
+        /// keyboard pointed at an invisible window. Uses <paramref name="previous"/> (the window that was
+        /// active before Yok-AI) when it still exists; otherwise the next normal window under
+        /// <paramref name="ours"/> in the z-order.
+        /// </summary>
+        public static void ActivateWindowBelow(IntPtr ours, IntPtr previous)
+        {
+            if (previous != IntPtr.Zero && previous != ours && IsWindow(previous) && IsWindowVisible(previous))
+            {
+                IntPtr root = GetAncestor(previous, GA_ROOT);
+                if (SetForegroundWindow(root != IntPtr.Zero ? root : previous)) return;
+            }
+
+            IntPtr h = ours;
+            for (int i = 0; i < 500; i++)
+            {
+                h = GetWindow(h, GW_HWNDNEXT);
+                if (h == IntPtr.Zero) return;
+                if (!IsWindowVisible(h)) continue;
+                int ex = GetWindowLong(h, GWL_EXSTYLE);
+                if ((ex & WS_EX_TOOLWINDOW) != 0) continue; // skip tool windows (and other Yok-AI style overlays)
+                if (GetWindowTextLength(h) == 0) continue;  // skip untitled helper windows
+                SetForegroundWindow(h);
+                return;
+            }
+        }
+
+        [DllImport("user32.dll")]
+        private static extern int GetWindowTextLength(IntPtr hWnd);
+
+        [DllImport("user32.dll")]
+        private static extern short GetKeyState(int nVirtKey);
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr GetKeyboardLayout(uint idThread);
+
+        [DllImport("user32.dll")]
+        private static extern int ToUnicodeEx(uint wVirtKey, uint wScanCode, byte[] lpKeyState,
+            [Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder pwszBuff, int cchBuff, uint wFlags, IntPtr dwhkl);
+
+        private const int VK_LSHIFT = 0xA0, VK_RSHIFT = 0xA1, VK_CAPITAL = 0x14, VK_NUMLOCK = 0x90;
+        private const uint TOUNICODE_KEEP_KEYBOARD_STATE = 0x4; // don't disturb dead-key state (Win10 1607+)
+
+        /// <summary>The Shift / Caps Lock / Num Lock state right now, in the form ToUnicodeEx wants.</summary>
+        public static byte[] CurrentKeyState()
+        {
+            var state = new byte[256];
+            if (IsKeyDown(VK_LSHIFT)) state[VK_LSHIFT] = 0x80;
+            if (IsKeyDown(VK_RSHIFT)) state[VK_RSHIFT] = 0x80;
+            if (IsShiftDown) state[VK_SHIFT] = 0x80;
+            if ((GetKeyState(VK_CAPITAL) & 1) != 0) state[VK_CAPITAL] = 0x01;
+            if ((GetKeyState(VK_NUMLOCK) & 1) != 0) state[VK_NUMLOCK] = 0x01;
+            return state;
+        }
+
+        /// <summary>True for Shift, Ctrl, Alt, Win, Caps Lock and Num Lock keys.</summary>
+        public static bool IsModifierOrLockKey(uint vk)
+        {
+            return vk == VK_SHIFT || vk == VK_CONTROL || vk == VK_MENU
+                || (vk >= 0xA0 && vk <= 0xA5)   // left/right Shift, Ctrl, Alt
+                || vk == VK_LWIN || vk == VK_RWIN || vk == VK_CAPITAL || vk == VK_NUMLOCK;
+        }
+
+        /// <summary>
+        /// The text a key press would type with the current keyboard layout (any language), Shift,
+        /// Caps Lock and Num Lock. Returns null for keys that type nothing printable (arrows, Esc,
+        /// Enter, Tab...). For a dead key (an accent that waits for the next key, as on US-International
+        /// or French layouts) it returns null and sets <paramref name="isDeadKey"/>; combine it with the
+        /// next key using <see cref="ComposeDeadKey"/>. Call on the UI thread, which owns the active layout.
+        /// </summary>
+        public static string TranslateKeyToText(uint vk, uint scanCode, out bool isDeadKey)
+        {
+            var buffer = new StringBuilder(8);
+            int count = ToUnicodeEx(vk, scanCode, CurrentKeyState(), buffer, buffer.Capacity, TOUNICODE_KEEP_KEYBOARD_STATE, GetKeyboardLayout(0));
+            isDeadKey = count < 0;
+            return PrintableOrNull(buffer, count);
+        }
+
+        /// <summary>
+        /// What a dead key followed by another key types: the combined letter (' then e gives é), or
+        /// both characters when they don't combine (' then s gives 's). Returns null if nothing printable.
+        /// </summary>
+        public static string ComposeDeadKey(uint deadVk, uint deadScanCode, byte[] deadKeyState, uint vk, uint scanCode)
+        {
+            IntPtr layout = GetKeyboardLayout(0);
+            var buffer = new StringBuilder(8);
+
+            // Feed the dead key, then the next key, without the keep-state flag so Windows combines them.
+            // Both real key presses were blocked, so this leaves no dead-key state behind for later keys.
+            ToUnicodeEx(deadVk, deadScanCode, deadKeyState, buffer, buffer.Capacity, 0, layout);
+            byte[] state = CurrentKeyState();
+            int count = ToUnicodeEx(vk, scanCode, state, buffer, buffer.Capacity, 0, layout);
+            if (count < 0)
+            {
+                // The second key was a dead key too: feeding it once more prints and clears the pending accent.
+                count = ToUnicodeEx(vk, scanCode, state, buffer, buffer.Capacity, 0, layout);
+            }
+            return PrintableOrNull(buffer, count);
+        }
+
+        private static string PrintableOrNull(StringBuilder buffer, int count)
+        {
+            if (count <= 0) return null;
+            string text = buffer.ToString(0, Math.Min(count, buffer.Length));
+            foreach (char c in text)
+            {
+                if (char.IsControl(c)) return null; // Enter, Tab, Esc, Backspace...: not plain text
+            }
+            return text;
+        }
+
+        #endregion
+
+        #region Hide popups (tooltips, dropdowns, menus) from screen capture
+
+        // Tooltips, ComboBox dropdowns and context menus are separate top-level windows, so the
+        // capture exclusion set on the main window does not cover them. This thread hook sees
+        // every window the UI thread creates and excludes it right after WM_CREATE, before it is
+        // ever shown, so it never appears in screen shares, recordings or screenshots.
+
+        private const int WH_CALLWNDPROCRET = 12;
+        private const uint WM_CREATE = 0x0001;
+        private const uint GA_ROOT = 2;
+
+        // CWPRETSTRUCT is { LRESULT lResult; LPARAM lParam; WPARAM wParam; UINT message; HWND hwnd; }.
+        // The hook runs for every message the UI thread sends, so instead of marshalling the whole struct
+        // each time it reads only the two fields it needs, at their offsets (same on 32- and 64-bit:
+        // message after three pointer-sized fields, hwnd after that, aligned to pointer size).
+        private static readonly int CwpRetMessageOffset = 3 * IntPtr.Size;
+        private static readonly int CwpRetHwndOffset = 4 * IntPtr.Size;
+
+        [DllImport("kernel32.dll")]
+        private static extern uint GetCurrentThreadId();
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr GetAncestor(IntPtr hwnd, uint gaFlags);
+
+        private static LowLevelKeyboardProc popupHookProc; // kept in a field so the GC doesn't collect it
+        private static IntPtr popupHookId = IntPtr.Zero;
+
+        /// <summary>Call once on the UI thread, before any popup can open.</summary>
+        public static void StartHidingPopupsFromCapture()
+        {
+            if (ScreenshotMode || popupHookId != IntPtr.Zero) return; // in screenshot mode everything stays visible
+            popupHookProc = PopupHookCallback;
+            popupHookId = SetWindowsHookEx(WH_CALLWNDPROCRET, popupHookProc, IntPtr.Zero, GetCurrentThreadId());
+        }
+
+        public static void StopHidingPopupsFromCapture()
+        {
+            if (popupHookId == IntPtr.Zero) return;
+            UnhookWindowsHookEx(popupHookId);
+            popupHookId = IntPtr.Zero;
+        }
+
+        private static IntPtr PopupHookCallback(int nCode, IntPtr wParam, IntPtr lParam)
+        {
+            if (nCode >= 0)
+            {
+                try
+                {
+                    // Cheap check first: almost every message is not WM_CREATE
+                    if ((uint)Marshal.ReadInt32(lParam, CwpRetMessageOffset) == WM_CREATE)
+                    {
+                        IntPtr hwnd = Marshal.ReadIntPtr(lParam, CwpRetHwndOffset);
+                        if (hwnd != IntPtr.Zero && GetAncestor(hwnd, GA_ROOT) == hwnd)
+                        {
+                            SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE);
+                        }
+                    }
+                }
+                catch
+                {
+                    // Never let the hook break the app.
+                }
+            }
+            return CallNextHookEx(popupHookId, nCode, wParam, lParam);
+        }
+
+        #endregion
     }
 }
