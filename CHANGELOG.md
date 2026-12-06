@@ -25,5 +25,12 @@
 - On-screen keyboard: with Shift on, number and symbol keys show what they'll type too (`2` becomes `@`).
 - Meeting-context prompts (📋) are now saved (encrypted with the other settings) and used every time Yok-AI starts. Empty transcript/selection prompts fall back to the built-in ones.
 - Fixed: opening 📋 left the transcript prompt box empty, so saving it (even after changing only another prompt) blanked the instruction used for AI notes.
+- New ⚡ auto-send toggle at the top: when on, a screenshot (📷 or `Ctrl+Alt+C`) is sent to the AI right away, together with anything typed in the message box. Off by default, remembered between runs.
+- Faster answers with Claude Code: Yok-AI no longer starts your Claude Code MCP servers (Slack, Jira...) for every question, and asks for quick (low-effort) answers. In testing this cut a simple reply from about 16s to under 8s.
+- Fixed: "Thinking..." stayed on screen forever when the AI sent back an empty answer to a screenshot. Yok-AI now says the answer was empty.
+- Errors now say what really went wrong (for example a Claude Code sign-in problem or a timeout) instead of always "Please check your internet connection." If an older Claude Code doesn't know the new speed options, Yok-AI asks again without them. If a question fails, it goes back into the message box so you don't have to retype it.
+- Fixed: with several questions running at once, an answer could remove another question's "Thinking..." bubble.
+- Fixed: the saved screenshot prompt was sent to the AI twice.
+- Fixed: replying to an answer (↩) didn't tell the AI which answer you meant.
 - Only one copy of Yok-AI can run at a time; starting a second one shows a short message instead.
 - Fixed: duplicate shortcut warning at start, Settings × closing the app, shortcut list showing the wrong keys.

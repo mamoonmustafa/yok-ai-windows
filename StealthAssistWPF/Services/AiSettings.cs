@@ -32,6 +32,9 @@ namespace StealthAssistWPF.Services
         /// <summary>Whether the on-screen (mouse) keyboard is shown (toggled with the ⌨ button).</summary>
         public bool ShowOnScreenKeyboard { get; set; } = false;
 
+        /// <summary>When on, a screenshot is sent to the AI right away instead of waiting for Send (toggled with the ⚡ button).</summary>
+        public bool AutoSendScreenshots { get; set; } = false;
+
         /// <summary>Window opacity in percent (20-100), set with the slider in the status bar.</summary>
         public int WindowOpacity { get; set; } = 96;
 

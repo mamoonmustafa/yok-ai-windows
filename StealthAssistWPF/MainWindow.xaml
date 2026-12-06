@@ -292,6 +292,13 @@
                             Click="KeyboardToggleButton_Click" ToolTip="Show on-screen keyboard"
                             Cursor="Arrow"/>
 
+                    <Button x:Name="AutoSendScreenshotButton" Width="20" Height="20" Margin="0,0,5,0"
+                            Background="Transparent" BorderThickness="0"
+                            Content="⚡" Foreground="{StaticResource TextSecondaryBrush}"
+                            Click="AutoSendScreenshotButton_Click"
+                            ToolTip="Auto-send screenshots: OFF (click Send after taking a screenshot)"
+                            Cursor="Arrow"/>
+
                     <Button x:Name="ContextButton" Width="20" Height="20" Margin="0,0,5,0"
                             Background="Transparent" BorderThickness="0" 
                             Content="📋" Foreground="{StaticResource TextSecondaryBrush}"

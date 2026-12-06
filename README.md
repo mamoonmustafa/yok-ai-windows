@@ -59,7 +59,7 @@ Every feature, with why it exists and how to use it, is explained in the **[Feat
 
 **AI chat**
 - Works with your own Claude Code, Claude API, OpenAI, Groq, OpenRouter, Ollama or any OpenAI-compatible server.
-- Send one screenshot or several at once, with thumbnails you can remove before sending.
+- Send one screenshot or several at once, with thumbnails you can remove before sending. Or turn on auto-send (⚡) to send each screenshot the moment you take it.
 - Reply to a specific answer (↩) or pin one (📌) to focus on it.
 - Chat memory on or off (🧠): keep the conversation, or ask each question fresh.
 

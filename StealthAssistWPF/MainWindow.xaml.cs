@@ -445,6 +445,7 @@ namespace StealthAssistWPF
                 ShowDebugMessages = aiSettings.ShowDebugMessages,
                 ShowTranscriptPanel = aiSettings.ShowTranscriptPanel,
                 ShowOnScreenKeyboard = aiSettings.ShowOnScreenKeyboard,
+                AutoSendScreenshots = aiSettings.AutoSendScreenshots,
                 WindowOpacity = aiSettings.WindowOpacity,
                 AudioPrompt = aiSettings.AudioPrompt,
                 ScreenshotPrompt = aiSettings.ScreenshotPrompt,
@@ -689,6 +690,15 @@ namespace StealthAssistWPF
                 // Check if we've reached the maximum number for this capture session
                 if (screenshotBuffer.Count >= maxScreenshots)
                 {
+                    // Auto-send is on but screenshots taken while it was off are still attached:
+                    // send those now instead of refusing.
+                    if (aiSettings.AutoSendScreenshots && isLoggedIn && CheckCredits(showMessage: false))
+                    {
+                        AddMessage("Yok-AI", $"{screenshotBuffer.Count} screenshots were already attached, so those are sent now. Take the new screenshot again after this.");
+                        await ProcessScreenshotMessage(autoSend: true);
+                        return;
+                    }
+
                     AddMessage("Yok-AI", $"Maximum screenshots reached ({maxScreenshots}). Please analyze or clear screenshots.");
                     return;
                 }
@@ -731,6 +741,15 @@ namespace StealthAssistWPF
                 {
                     // Add to buffer
                     screenshotBuffer.Add(base64Image);
+
+                    // Auto-send on: send right away (with whatever is typed in the message box)
+                    // instead of waiting for Send. AI not ready: fall back to the normal flow below,
+                    // so the screenshot stays attached and Send explains what's missing.
+                    if (aiSettings.AutoSendScreenshots && isLoggedIn && CheckCredits(showMessage: false))
+                    {
+                        await ProcessScreenshotMessage(autoSend: true);
+                        return;
+                    }
 
                     // Create and display thumbnail
                     CreateThumbnail(base64Image, screenshotBuffer.Count);
@@ -797,6 +816,9 @@ namespace StealthAssistWPF
             // Build the on-screen keyboard and show it if the user left it on
             BuildOnScreenKeyboard();
             ApplyOnScreenKeyboardVisibility();
+
+            // Auto-send screenshots toggle (off unless the user turned it on)
+            ApplyAutoSendScreenshotState();
 
             // Opacity slider starts at the user's saved value
             OpacitySlider.Value = ClampOpacity(aiSettings.WindowOpacity);
@@ -2377,18 +2399,17 @@ namespace StealthAssistWPF
                 string prompt = "Please analyze this meeting transcription and provide a summary with key points:\n\n" + transcriptText;
 
                 AddMessage("You", "Analyze meeting transcription");
-                AddMessage("Yok-AI", "Analyzing transcription...");
+                Border thinking = AddThinkingMessage();
 
                 try
                 {
                     string response = await SendMessageToAPI(prompt, "text");
-                    RemoveThinkingMessage();
-                    AddResponseMessage(response);
+                    ShowAiAnswer(thinking, response);
                 }
                 catch (Exception ex)
                 {
-                    RemoveThinkingMessage();
-                    AddMessage("Yok-AI", $"Error analyzing transcription: {ex.Message}");
+                    RemoveThinkingMessage(thinking);
+                    AddMessage("Yok-AI", "Error analyzing transcription: " + AiErrorText(ex));
                 }
             }
             catch (Exception ex)
@@ -3898,7 +3919,7 @@ namespace StealthAssistWPF
             }
         }
 
-        private void ExitScreenshotMode()
+        private void ExitScreenshotMode(bool announce = true)
         {
             try
             {
@@ -3915,7 +3936,8 @@ namespace StealthAssistWPF
                 // Clear flag
                 isScreenshotModeActive = false;
 
-                AddMessage("Yok-AI", "Screenshot mode exited.");
+                if (announce)
+                    AddMessage("Yok-AI", "Screenshot mode exited.");
             }
             catch (Exception ex)
             {
@@ -3954,16 +3976,15 @@ namespace StealthAssistWPF
 
             string userMessage = UserInput.Text.Trim();
 
-            // If in reply mode, add context to hidden chat history
+            // In reply mode the AI gets the answer being replied to, so it knows what "this" refers to.
+            // The chat shows only what the user typed.
+            string messageToSend = userMessage;
             if (isInReplyMode && currentReplyContext != null)
             {
-                string contextualMessage = $"[Replying to: \"{currentReplyContext.OriginalContent}\"]\n\n{userMessage}";
+                messageToSend = $"[Replying to: \"{currentReplyContext.OriginalContent}\"]\n\n{userMessage}";
 
                 // Exit reply mode after sending
                 ExitReplyMode();
-            }
-            else
-            {
             }
 
             // Show in UI
@@ -3971,29 +3992,37 @@ namespace StealthAssistWPF
             UserInput.Clear();
 
             // Show typing indicator
-            AddResponseMessage("Thinking...");
+            Border thinking = AddThinkingMessage();
 
             try
             {
                 // Get response with memory context
-                string response = await SendMessageToAPI(userMessage, "text");
+                string response = await SendMessageToAPI(messageToSend, "text");
 
-                // Remove the "thinking" message
-                RemoveThinkingMessage();
-
-                // Add the formatted response
-                AddResponseMessage(response);
+                // Replace the "thinking" message with the answer
+                ShowAiAnswer(thinking, response);
             }
             catch (Exception ex)
             {
-                // Remove the "thinking" message and add error message
-                RemoveThinkingMessage();
-                AddMessage("Yok-AI", "Please check your internet connection.");
+                // Remove the "thinking" message and say what went wrong
+                RemoveThinkingMessage(thinking);
+                AddMessage("Yok-AI", "Couldn't get an answer: " + AiErrorText(ex));
+
+                // Give the question back so it doesn't have to be retyped (unless something new was typed)
+                if (string.IsNullOrWhiteSpace(UserInput.Text))
+                    UserInput.Text = userMessage;
             }
         }
 
-        private async Task ProcessScreenshotMessage()
+        // Used by auto-send when neither the message box nor the saved screenshot prompt has any text,
+        // so the AI still gets an instruction with the image.
+        private const string AutoSendFallbackPrompt =
+            "Look at this screenshot and answer any question or solve any task shown on it. Be concise.";
+
+        private async Task ProcessScreenshotMessage(bool autoSend = false)
         {
+            Border thinking = null;
+            string customPrompt = "";
             try
             {
                 if (screenshotBuffer.Count == 0)
@@ -4007,65 +4036,107 @@ namespace StealthAssistWPF
                     return;
 
                 // Get custom prompt from main input
-                string customPrompt = UserInput.Text.Trim();
+                customPrompt = UserInput.Text.Trim();
 
                 // Create a copy of screenshots for processing BEFORE clearing
                 List<string> screenshotsCopy = new List<string>(screenshotBuffer);
 
-                // Build final prompt: [custom prompt] + [default prompt]
-                string finalPrompt = string.IsNullOrWhiteSpace(customPrompt)
-                    ? defaultScreenshotPrompt
-                    : customPrompt + "\n\n" + defaultScreenshotPrompt;
+                // Build final prompt: [custom prompt] + [default prompt]. The box is usually pre-filled with the
+                // default prompt already, so only add it when it isn't there (otherwise the AI got it twice).
+                string defaultPrompt = (defaultScreenshotPrompt ?? "").Trim();
+                string finalPrompt;
+                if (string.IsNullOrWhiteSpace(customPrompt))
+                    finalPrompt = defaultPrompt;
+                else if (defaultPrompt.Length == 0 || customPrompt.Contains(defaultPrompt))
+                    finalPrompt = customPrompt;
+                else
+                    finalPrompt = customPrompt + "\n\n" + defaultPrompt;
+                if (autoSend && string.IsNullOrWhiteSpace(finalPrompt))
+                    finalPrompt = AutoSendFallbackPrompt;
 
-                // Show in UI
-                AddPromptMessage($"📷 Analyzing {screenshotsCopy.Count} screenshot(s): {customPrompt}");
+                // Show in UI. Normally the box was pre-filled with the screenshot prompt, so it is part of
+                // customPrompt. Auto-send skips that pre-fill, so show the full prompt actually sent.
+                string shownPrompt = autoSend ? finalPrompt : customPrompt;
+                AddPromptMessage($"📷 Analyzing {screenshotsCopy.Count} screenshot(s): {shownPrompt}");
 
                 // **EXIT SCREENSHOT MODE IMMEDIATELY** ← This is the key change
-                ExitScreenshotMode();
+                // (auto-send never showed screenshot mode, so don't announce leaving it)
+                ExitScreenshotMode(announce: !autoSend);
 
                 // Show typing indicator
-                AddResponseMessage("Thinking...");
+                thinking = AddThinkingMessage();
 
                 // Process screenshots using unified method
                 string aiResponse = await SendMessageToAPI(finalPrompt, "image", screenshotsCopy);
 
-                if (!string.IsNullOrEmpty(aiResponse))
-                {
-                    // Remove thinking message and show response
-                    RemoveThinkingMessage();
-                    AddResponseMessage(aiResponse);
-                }
+                // Remove thinking message and show response (or say it came back empty)
+                ShowAiAnswer(thinking, aiResponse);
             }
             catch (Exception ex)
             {
-                RemoveThinkingMessage();
-                AddMessage("Yok-AI", $"Error processing screenshots: {ex.Message}");
+                RemoveThinkingMessage(thinking);
+                AddMessage("Yok-AI", "Couldn't analyze the screenshot: " + AiErrorText(ex));
+
+                // Auto-send cleared the box before sending: give the typed question back so it isn't lost
+                if (autoSend && !string.IsNullOrWhiteSpace(customPrompt) && string.IsNullOrWhiteSpace(UserInput.Text))
+                    UserInput.Text = customPrompt;
             }
         }
 
-        private void RemoveThinkingMessage()
+        /// <summary>Replaces this request's "Thinking..." bubble with the AI's answer, or says so when the answer
+        /// was empty (otherwise "Thinking..." would stay on screen forever).</summary>
+        private void ShowAiAnswer(Border thinking, string response)
         {
-            Dispatcher.Invoke(() =>
+            RemoveThinkingMessage(thinking);
+            if (string.IsNullOrWhiteSpace(response))
+                AddMessage("Yok-AI", "The AI sent back an empty answer. Try again, or ask in a different way.");
+            else
+                AddResponseMessage(response);
+        }
+
+        /// <summary>A plain explanation of why a request to the AI failed, instead of always blaming the internet.</summary>
+        private string AiErrorText(Exception ex)
+        {
+            if (ex is TaskCanceledException || ex is TimeoutException)
+                return "The AI took too long to answer. Try again, or ask a shorter question.";
+            if (ex is HttpRequestException)
             {
-                try
-                {
-                    // Find and remove the last "Thinking..." bubble
-                    for (int i = ChatBubbleContainer.Children.Count - 1; i >= 0; i--)
-                    {
-                        if (ChatBubbleContainer.Children[i] is Border bubble)
-                        {
-                            if (FindTextInBubble(bubble, "Thinking..."))
-                            {
-                                ChatBubbleContainer.Children.RemoveAt(i);
-                                return;
-                            }
-                        }
-                    }
-                }
-                catch
-                {
-                    // Silent fail
-                }
+                // Ollama and custom servers usually run on this PC or network: "check your internet" would mislead.
+                string provider = null;
+                try { provider = new AiClient(aiSettings).EffectiveProvider; } catch { }
+                if (provider == AiProviders.Ollama || provider == AiProviders.Custom)
+                    return $"Could not reach your {AiProviders.DisplayName(provider)} server. Check that it is running and that the address in Settings is right.";
+                return "Could not reach the AI. Check your internet connection and try again.";
+            }
+            return ex.Message;
+        }
+
+        /// <summary>Shows a "Thinking..." bubble and returns it, so the request that added it can remove exactly
+        /// this one (with several requests running, removing "the last Thinking bubble" picked the wrong one).</summary>
+        /// Called on the UI thread. Adding and removing are queued with InvokeAsync, like the prompt bubble before
+        /// it, so the bubble keeps its place in the chat and a quick failure can never remove it before it is added.
+        private Border AddThinkingMessage()
+        {
+            Border bubble = new Border { Style = (Style)FindResource("AIBubbleStyle") };
+            Dispatcher.InvokeAsync(() =>
+            {
+                StackPanel contentPanel = new StackPanel();
+                CreateFormattedContent(contentPanel, "Thinking...", new SolidColorBrush(Colors.White),
+                    "ai_" + Guid.NewGuid().ToString("N").Substring(0, 8));
+                bubble.Child = contentPanel;
+                ChatBubbleContainer.Children.Add(bubble);
+                ScrollToBottom();
+            });
+            return bubble;
+        }
+
+        private void RemoveThinkingMessage(Border thinking)
+        {
+            if (thinking == null) return;
+            Dispatcher.InvokeAsync(() =>
+            {
+                try { ChatBubbleContainer.Children.Remove(thinking); }
+                catch { /* already gone (for example the chat was cleared) */ }
             });
         }
 
@@ -4248,9 +4319,10 @@ namespace StealthAssistWPF
                     return aiResponse;
                 }
             }
-            catch (Exception ex)
+            catch (Exception)
             {
-                throw new Exception(ex.Message);
+                // Rethrow as-is so callers can tell a timeout or network error from other failures
+                throw;
             }
         }
 
@@ -4512,7 +4584,7 @@ namespace StealthAssistWPF
 
                 // Add user message to chat
                 AddPromptMessage(prompt);
-                AddResponseMessage("Thinking...");
+                Border thinking = AddThinkingMessage();
                 // Clear the chat input box
                 UserInput.Clear();
 
@@ -4522,8 +4594,7 @@ namespace StealthAssistWPF
                     string response = await SendMessageToAPI(prompt, "text");
 
                     // Remove thinking message and add response
-                    RemoveThinkingMessage();
-                    AddResponseMessage(response);
+                    ShowAiAnswer(thinking, response);
 
                     // Clear the selection after successful send
                     RealtimeTranscriptionDisplay.Selection.Select(
@@ -4536,9 +4607,8 @@ namespace StealthAssistWPF
                 }
                 catch (Exception apiEx)
                 {
-                    RemoveThinkingMessage();
-                    AddMessage("Yok-AI", "Analysis failed. Please try again.");
-                    AddMessage("Debug", $"API error: {apiEx.Message}");
+                    RemoveThinkingMessage(thinking);
+                    AddMessage("Yok-AI", "Analysis failed: " + AiErrorText(apiEx));
                 }
             }
             catch (Exception ex)
@@ -4940,6 +5010,29 @@ namespace StealthAssistWPF
         }
 
         #endregion
+
+        private void AutoSendScreenshotButton_Click(object sender, RoutedEventArgs e)
+        {
+            aiSettings.AutoSendScreenshots = !aiSettings.AutoSendScreenshots;
+            ApplyAutoSendScreenshotState();
+
+            AddMessage("Yok-AI", aiSettings.AutoSendScreenshots
+                ? "Auto-send is on: screenshots go to the AI as soon as you take them, with anything you typed in the message box."
+                : "Auto-send is off: take your screenshots, then click Send.");
+
+            try { aiSettings.Save(); }
+            catch { /* Not critical: the choice just won't be remembered next time. */ }
+        }
+
+        private void ApplyAutoSendScreenshotState()
+        {
+            bool on = aiSettings.AutoSendScreenshots;
+            AutoSendScreenshotButton.Foreground = (SolidColorBrush)FindResource(on ? "AccentBlueBrush" : "TextSecondaryBrush");
+            AutoSendScreenshotButton.ToolTip = on
+                ? "Auto-send screenshots: ON (sent to the AI as soon as you take them)"
+                : "Auto-send screenshots: OFF (click Send after taking a screenshot)";
+            ScreenshotButton.ToolTip = on ? "Capture Screenshot and send it now" : "Capture Screenshot";
+        }
 
         private void MemoryToggleButton_Click(object sender, RoutedEventArgs e)
         {
