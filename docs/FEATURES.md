@@ -60,6 +60,7 @@ New to Yok-AI? Set it up first with the [Setup Guide](SETUP-GUIDE.md), then come
 |---|---|---|
 | 🖱 | Turn click-through on | [6](#6-click-through-mode-ctrlaltt) |
 | ⌨ | Show / hide the on-screen keyboard | [8](#8-on-screen-keyboard-) |
+| ⚡ | Auto-send screenshots on / off | [14](#14-screenshot-questions-ctrlaltc) |
 | 📝 | Show / hide the transcript block | [23](#23-show--hide-the-transcript-block-) |
 | 📋 | Meeting context (default prompts) | [24](#24-default-prompts-) |
 | 🧠 | Chat memory on / off | [17](#17-chat-memory-) |
@@ -333,6 +334,9 @@ Takes a picture of your screen (Yok-AI hides itself for that moment, so it isn't
 2. Press it again for a second or third screenshot if you need them.
 3. Type your question, for example *"What's the answer to this?"*, and press **Enter**.
 4. To remove a screenshot before sending, use the × on its thumbnail, or the large × to clear all.
+
+**Auto-send (⚡)**
+Click ⚡ at the top to turn auto-send on (it turns blue). Then every screenshot goes to the AI as soon as you take it, no Send needed. Anything you typed in the message box beforehand is sent with it, so you can type *"What's the answer?"* first and then press `Ctrl+Alt+C`. With nothing typed, your saved screenshot prompt (📋) is used, or a built-in "answer what's on the screen" instruction. Auto-send is **off by default** and your choice is remembered between runs.
 
 **Good to know**
 After 3 screenshots, Yok-AI asks you to send or clear them before taking more.

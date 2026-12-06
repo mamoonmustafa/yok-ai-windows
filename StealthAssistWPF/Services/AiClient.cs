@@ -128,55 +128,89 @@ namespace StealthAssistWPF.Services
                 }
                 prompt.AppendLine(message);
 
-                string args = "-p --output-format text --allowedTools Read";
+                string baseArgs = "-p --output-format text --allowedTools Read";
                 if (!string.IsNullOrWhiteSpace(settings.Model))
-                    args += " --model " + settings.Model.Trim();
+                    baseArgs += " --model " + settings.Model.Trim();
 
-                var psi = new ProcessStartInfo
+                // --strict-mcp-config: don't start the user's MCP servers (Slack, Jira...) for every question;
+                // Yok-AI never uses them and connecting them roughly doubled the reply time.
+                // --effort low: quick answers, same as the Claude API path.
+                ClaudeRun run = await RunClaudeCodeAsync(exe, baseArgs + " --strict-mcp-config --effort low", workDir, prompt.ToString());
+
+                // An older Claude Code may not know these flags, and some models don't take an effort level.
+                // Rather than failing every question, ask again the way older versions understood.
+                if (!run.Succeeded && LooksLikeUnsupportedFlag(run.Error))
+                    run = await RunClaudeCodeAsync(exe, baseArgs, workDir, prompt.ToString());
+
+                if (!run.Succeeded)
                 {
-                    FileName = exe,
-                    Arguments = args,
-                    WorkingDirectory = workDir,
-                    UseShellExecute = false,
-                    CreateNoWindow = true,
-                    RedirectStandardInput = true,
-                    RedirectStandardOutput = true,
-                    RedirectStandardError = true,
-                    StandardOutputEncoding = Encoding.UTF8,
-                    StandardErrorEncoding = Encoding.UTF8
-                };
-
-                using (var proc = new Process { StartInfo = psi })
-                {
-                    proc.Start();
-                    byte[] input = new UTF8Encoding(false).GetBytes(prompt.ToString());
-                    await proc.StandardInput.BaseStream.WriteAsync(input, 0, input.Length);
-                    proc.StandardInput.Close();
-
-                    Task<string> outTask = proc.StandardOutput.ReadToEndAsync();
-                    Task<string> errTask = proc.StandardError.ReadToEndAsync();
-
-                    Task finished = await Task.WhenAny(Task.Run(() => proc.WaitForExit()), Task.Delay(TimeSpan.FromMinutes(3)));
-                    if (!proc.HasExited)
-                    {
-                        try { proc.Kill(); } catch { }
-                        throw new TimeoutException("Claude Code took too long to answer.");
-                    }
-
-                    string output = (await outTask).Trim();
-                    string error = (await errTask).Trim();
-                    if (proc.ExitCode != 0 || string.IsNullOrEmpty(output))
-                    {
-                        string detail = string.IsNullOrEmpty(error) ? output : error;
-                        throw new Exception("Claude Code failed" + (string.IsNullOrEmpty(detail) ? "." : ": " + detail) +
-                                            " If you have not signed in yet, open a terminal and run 'claude' once.");
-                    }
-                    return output;
+                    string detail = string.IsNullOrEmpty(run.Error) ? run.Output : run.Error;
+                    throw new Exception("Claude Code failed" + (string.IsNullOrEmpty(detail) ? "." : ": " + detail) +
+                                        " If you have not signed in yet, open a terminal and run 'claude' once.");
                 }
+                return run.Output;
             }
             finally
             {
                 try { Directory.Delete(workDir, true); } catch { }
+            }
+        }
+
+        private class ClaudeRun
+        {
+            public int ExitCode;
+            public string Output;
+            public string Error;
+            public bool Succeeded => ExitCode == 0 && !string.IsNullOrEmpty(Output);
+        }
+
+        private static bool LooksLikeUnsupportedFlag(string error)
+        {
+            if (string.IsNullOrEmpty(error)) return false;
+            string e = error.ToLowerInvariant();
+            return e.Contains("unknown option") || e.Contains("unknown argument") ||
+                   e.Contains("strict-mcp-config") || e.Contains("effort");
+        }
+
+        private static async Task<ClaudeRun> RunClaudeCodeAsync(string exe, string args, string workDir, string prompt)
+        {
+            var psi = new ProcessStartInfo
+            {
+                FileName = exe,
+                Arguments = args,
+                WorkingDirectory = workDir,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardInput = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                StandardOutputEncoding = Encoding.UTF8,
+                StandardErrorEncoding = Encoding.UTF8
+            };
+
+            using (var proc = new Process { StartInfo = psi })
+            {
+                proc.Start();
+                byte[] input = new UTF8Encoding(false).GetBytes(prompt);
+                await proc.StandardInput.BaseStream.WriteAsync(input, 0, input.Length);
+                proc.StandardInput.Close();
+
+                Task<string> outTask = proc.StandardOutput.ReadToEndAsync();
+                Task<string> errTask = proc.StandardError.ReadToEndAsync();
+
+                await Task.WhenAny(Task.Run(() => proc.WaitForExit()), Task.Delay(TimeSpan.FromMinutes(3)));
+                if (!proc.HasExited)
+                {
+                    try { proc.Kill(); } catch { }
+                    throw new TimeoutException("Claude Code took too long to answer.");
+                }
+
+                return new ClaudeRun
+                {
+                    ExitCode = proc.ExitCode,
+                    Output = (await outTask).Trim(),
+                    Error = (await errTask).Trim()
+                };
             }
         }
 
