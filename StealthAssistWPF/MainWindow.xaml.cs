@@ -327,12 +327,229 @@ namespace StealthAssistWPF
             if (new AiClient(aiSettings).ReadyProblem() == null)
             {
                 HideLoginScreen();
+                CheckClaudeSignInAtStartup();
             }
             else
             {
                 ShowLoginScreen();
             }
         }
+
+        #region Claude sign-in (through the user's own Claude Code)
+
+        private const string SignInToolTip = "Opens your browser to sign in. Best done before your meeting.";
+        private const string ClaudeCodeDownloadUrl = "https://claude.com/claude-code";
+        private bool isSigningInToClaude = false;
+        private int claudeStatusRequest = 0; // so a slow, older status check can't overwrite a newer one
+
+        // Claude Code is installed but its sign-in may have expired: say so now, not after the first question fails.
+        private async void CheckClaudeSignInAtStartup()
+        {
+            if (new AiClient(aiSettings).EffectiveProvider != AiProviders.ClaudeCode) return;
+
+            ClaudeAuthStatus status = await AiClient.GetClaudeAuthStatusAsync();
+            if (status != null && status.State == ClaudeAuthState.SignedOut && !isSigningInToClaude)
+            {
+                AddActionMessage("Claude Code is not signed in, so questions can't be answered yet.",
+                                 "Sign in to Claude", SignInToolTip, () => StartClaudeSignInFlow(false));
+            }
+        }
+
+        private void ClaudeSignInButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (AiClient.FindClaudeCode() == null) OpenClaudeCodeDownload();
+            else StartClaudeSignInFlow(false);
+        }
+
+        private void OpenClaudeCodeDownload()
+        {
+            try { Process.Start(new ProcessStartInfo(ClaudeCodeDownloadUrl) { UseShellExecute = true }); }
+            catch { AddMessage("Yok-AI", "Couldn't open your browser. Go to " + ClaudeCodeDownloadUrl + " to install Claude Code."); }
+        }
+
+        /// <summary>
+        /// Opens 'claude auth login' (which signs in through the browser), then checks every 2 seconds
+        /// until the sign-in is done, the sign-in window is closed, or 5 minutes pass.
+        /// afterFailedRequest: Claude just refused a question, so sign in again even if Claude Code thinks it
+        /// is signed in (a revoked sign-in or a rejected key still looks "signed in" to 'claude auth status').
+        /// </summary>
+        private async void StartClaudeSignInFlow(bool afterFailedRequest)
+        {
+            if (isSigningInToClaude)
+            {
+                AddMessage("Yok-AI", "Sign-in is already open in your browser. Finish it there.");
+                return;
+            }
+            if (AiClient.FindClaudeCode() == null)
+            {
+                AddActionMessage("Claude Code was not found on this PC. Install it, then come back and sign in.",
+                                 "Get Claude Code", null, OpenClaudeCodeDownload);
+                return;
+            }
+
+            isSigningInToClaude = true;
+            UpdateClaudeSignInButton();
+            Process signIn = null;
+            try
+            {
+                ClaudeAuthStatus before = await AiClient.GetClaudeAuthStatusAsync();
+                if (before == null)
+                {
+                    AddActionMessage("Claude Code was not found on this PC. Install it, then come back and sign in.",
+                                     "Get Claude Code", null, OpenClaudeCodeDownload);
+                    return;
+                }
+
+                bool wasSignedIn = before.State == ClaudeAuthState.SignedIn;
+                if (wasSignedIn && !afterFailedRequest)
+                {
+                    AddMessage("Yok-AI", "You're already signed in to Claude" + EmailSuffix(before.Email) + ".");
+                    return;
+                }
+
+                // Only a Claude Code too old for 'claude auth' gets the interactive window; a status check that
+                // merely failed this time still uses 'auth login'.
+                bool useLoginCommand = before.State != ClaudeAuthState.Unsupported;
+                try
+                {
+                    signIn = AiClient.StartClaudeSignIn(useLoginCommand);
+                }
+                catch (Exception ex)
+                {
+                    AddMessage("Yok-AI", "Couldn't open the Claude sign-in: " + ex.Message);
+                    return;
+                }
+
+                if (!useLoginCommand)
+                {
+                    AddMessage("Yok-AI", "A Claude Code window opened. Type /login there and sign in in your browser. " +
+                                         "Then close that window and send your question again.");
+                    return;
+                }
+
+                AddMessage("Yok-AI", wasSignedIn
+                    ? "Claude refused the request even though Claude Code looks signed in. Opening your browser to sign in again; Yok-AI will notice when you're done."
+                    : "Opening your browser to sign in to Claude. Finish there; Yok-AI will notice when you're done.");
+
+                DateTime giveUpAt = DateTime.UtcNow.AddMinutes(5);
+                ClaudeAuthStatus now = before;
+                bool windowClosed = false;
+                while (DateTime.UtcNow < giveUpAt)
+                {
+                    await Task.Delay(2000);
+                    windowClosed = signIn == null || signIn.HasExited;
+                    now = await AiClient.GetClaudeAuthStatusAsync();
+                    // A new sign-in shows up in the status right away; signing in again only ends when its window closes.
+                    if (windowClosed || (!wasSignedIn && now != null && now.LoggedIn)) break;
+                }
+
+                bool loginFinishedCleanly = windowClosed && signIn != null && ExitCodeOf(signIn) == 0;
+                bool signedIn = now != null && now.LoggedIn && (!wasSignedIn || loginFinishedCleanly);
+                // The status couldn't be read, but 'claude auth login' itself reported success.
+                if (!signedIn && loginFinishedCleanly && (now == null || now.State == ClaudeAuthState.Unknown))
+                    signedIn = true;
+
+                if (signedIn)
+                {
+                    string email = now != null ? now.Email : null;
+                    AddMessage("Yok-AI", "Signed in to Claude" + EmailSuffix(email) + ". Send your question again.");
+                }
+                else
+                {
+                    if (!windowClosed) AiClient.KillProcessTree(signIn);
+                    AddActionMessage("Sign-in didn't finish. Try again when you're ready.",
+                                     "Sign in to Claude", SignInToolTip, () => StartClaudeSignInFlow(afterFailedRequest));
+                }
+            }
+            finally
+            {
+                signIn?.Dispose();
+                isSigningInToClaude = false;
+                UpdateClaudeSignInButton();
+                // Only Settings shows the status; don't start another 'claude' process for a hidden screen.
+                if (LoginGrid.Visibility == Visibility.Visible) RefreshClaudeSignInStatus();
+            }
+        }
+
+        private static int ExitCodeOf(Process process)
+        {
+            try { return process.ExitCode; } catch { return -1; }
+        }
+
+        private static string EmailSuffix(string email)
+        {
+            return string.IsNullOrWhiteSpace(email) ? "" : " as " + email;
+        }
+
+        private void UpdateClaudeSignInButton()
+        {
+            if (ClaudeSignInButton == null) return;
+            ClaudeSignInButton.IsEnabled = !isSigningInToClaude;
+            if (isSigningInToClaude) ClaudeSignInButton.Content = "Waiting for sign-in...";
+        }
+
+        /// <summary>Settings: shows whether Claude Code is signed in, with a button to sign in or install it.</summary>
+        private async void RefreshClaudeSignInStatus()
+        {
+            if (ClaudeSignInPanel == null) return;
+            int request = ++claudeStatusRequest;
+
+            string p = SelectedProvider();
+            if (p != AiProviders.Auto && p != AiProviders.ClaudeCode)
+            {
+                ClaudeSignInPanel.Visibility = Visibility.Collapsed;
+                return;
+            }
+
+            ClaudeSignInPanel.Visibility = Visibility.Visible;
+            var secondary = (SolidColorBrush)FindResource("TextSecondaryBrush");
+
+            if (AiClient.FindClaudeCode() == null)
+            {
+                ClaudeSignInStatusText.Text = "Claude Code is not installed on this PC.";
+                ClaudeSignInStatusText.Foreground = secondary;
+                ClaudeSignInButton.Content = "Get Claude Code";
+                ClaudeSignInButton.ToolTip = "Opens " + ClaudeCodeDownloadUrl + " in your browser.";
+                ClaudeSignInButton.Visibility = Visibility.Visible;
+                return;
+            }
+
+            ClaudeSignInButton.ToolTip = SignInToolTip;
+            if (isSigningInToClaude)
+            {
+                ClaudeSignInStatusText.Text = "Finish signing in in your browser...";
+                ClaudeSignInStatusText.Foreground = secondary;
+                ClaudeSignInButton.Visibility = Visibility.Visible;
+                UpdateClaudeSignInButton();
+                return;
+            }
+
+            ClaudeSignInStatusText.Text = "Checking your Claude sign-in...";
+            ClaudeSignInStatusText.Foreground = secondary;
+            ClaudeSignInButton.Content = "Sign in to Claude";
+            ClaudeSignInButton.Visibility = Visibility.Collapsed;
+
+            ClaudeAuthStatus status = await AiClient.GetClaudeAuthStatusAsync();
+            if (request != claudeStatusRequest) return; // the provider changed meanwhile
+
+            if (status != null && status.LoggedIn)
+            {
+                ClaudeSignInStatusText.Text = "✓ Signed in to Claude" + EmailSuffix(status.Email) + ".";
+                ClaudeSignInStatusText.Foreground = (SolidColorBrush)FindResource("SuccessGreenBrush");
+                ClaudeSignInButton.Visibility = Visibility.Collapsed;
+            }
+            else
+            {
+                bool signedOut = status != null && status.State == ClaudeAuthState.SignedOut;
+                ClaudeSignInStatusText.Text = signedOut
+                    ? "Not signed in to Claude. Sign in once and Yok-AI uses your own Claude account."
+                    : "Couldn't check your Claude sign-in. If answers fail, sign in again.";
+                ClaudeSignInStatusText.Foreground = signedOut ? (SolidColorBrush)FindResource("WarningRedBrush") : secondary;
+                ClaudeSignInButton.Visibility = Visibility.Visible;
+            }
+        }
+
+        #endregion
 
         // Kept for the existing call sites. The app is free: there are no credits.
         private bool CheckCredits(bool showMessage = true)
@@ -411,10 +628,10 @@ namespace StealthAssistWPF
                 case AiProviders.Auto:
                     hint = claude != null
                         ? "Claude Code found on this PC. Yok-AI will use your own Claude Code sign-in; no key needed."
-                        : "Claude Code not found. Install it and run 'claude' once to sign in, or paste a Claude (sk-ant-...) or OpenAI key.";
+                        : "Claude Code not found. Install it and sign in, or paste a Claude (sk-ant-...) or OpenAI key.";
                     break;
                 case AiProviders.ClaudeCode:
-                    hint = claude != null ? "Found: " + claude : "Claude Code not found. Install it from claude.com/claude-code and run 'claude' once to sign in.";
+                    hint = claude != null ? "Found: " + claude : "Claude Code not found. Install it from claude.com/claude-code, then sign in here.";
                     break;
                 case AiProviders.Ollama:
                     hint = "Free and local. Install Ollama, run 'ollama pull llama3.2'. Leave the address empty for http://localhost:11434/v1.";
@@ -430,6 +647,7 @@ namespace StealthAssistWPF
                     break;
             }
             ProviderHintText.Text = hint;
+            RefreshClaudeSignInStatus();
         }
 
         private void LoginButton_Click(object sender, RoutedEventArgs e)
@@ -2409,7 +2627,7 @@ namespace StealthAssistWPF
                 catch (Exception ex)
                 {
                     RemoveThinkingMessage(thinking);
-                    AddMessage("Yok-AI", "Error analyzing transcription: " + AiErrorText(ex));
+                    ShowAiError("Error analyzing transcription: ", ex);
                 }
             }
             catch (Exception ex)
@@ -3223,6 +3441,38 @@ namespace StealthAssistWPF
             });
         }
 
+        /// <summary>A Yok-AI message with one button under the text (for example "Sign in to Claude").</summary>
+        private void AddActionMessage(string message, string buttonText, string toolTip, Action onClick)
+        {
+            Dispatcher.InvokeAsync(() =>
+            {
+                try
+                {
+                    var bubble = new Border { Style = GetBubbleStyle("Yok-AI") };
+                    var panel = new StackPanel();
+                    panel.Children.Add(CreateSelectableTextBox(message, GetTextColor("Yok-AI"), 12));
+
+                    var button = new Button
+                    {
+                        Content = buttonText,
+                        Style = (Style)FindResource("SmallActionButtonStyle"),
+                        Margin = new Thickness(0, 6, 0, 2),
+                        ToolTip = toolTip
+                    };
+                    button.Click += (s, e) => onClick();
+                    panel.Children.Add(button);
+
+                    bubble.Child = panel;
+                    ChatBubbleContainer.Children.Add(bubble);
+                    ScrollToBottom();
+                }
+                catch
+                {
+                    CreateSimpleFallbackBubble("Yok-AI", message);
+                }
+            });
+        }
+
         // Core method to create message bubbles
         private void CreateMessageBubble(string messageType, string message, bool isFormatted = false)
         {
@@ -4006,7 +4256,7 @@ namespace StealthAssistWPF
             {
                 // Remove the "thinking" message and say what went wrong
                 RemoveThinkingMessage(thinking);
-                AddMessage("Yok-AI", "Couldn't get an answer: " + AiErrorText(ex));
+                ShowAiError("Couldn't get an answer: ", ex);
 
                 // Give the question back so it doesn't have to be retyped (unless something new was typed)
                 if (string.IsNullOrWhiteSpace(UserInput.Text))
@@ -4075,7 +4325,7 @@ namespace StealthAssistWPF
             catch (Exception ex)
             {
                 RemoveThinkingMessage(thinking);
-                AddMessage("Yok-AI", "Couldn't analyze the screenshot: " + AiErrorText(ex));
+                ShowAiError("Couldn't analyze the screenshot: ", ex);
 
                 // Auto-send cleared the box before sending: give the typed question back so it isn't lost
                 if (autoSend && !string.IsNullOrWhiteSpace(customPrompt) && string.IsNullOrWhiteSpace(UserInput.Text))
@@ -4092,6 +4342,20 @@ namespace StealthAssistWPF
                 AddMessage("Yok-AI", "The AI sent back an empty answer. Try again, or ask in a different way.");
             else
                 AddResponseMessage(response);
+        }
+
+        /// <summary>Says in the chat why a request failed. A missing or expired Claude sign-in gets a button that fixes it.</summary>
+        private void ShowAiError(string prefix, Exception ex)
+        {
+            var signInEx = ex as ClaudeSignInRequiredException;
+            if (signInEx != null)
+            {
+                string said = string.IsNullOrEmpty(signInEx.Detail) ? "" : "\nClaude Code said: " + signInEx.Detail;
+                AddActionMessage("Your Claude sign-in has expired, is missing, or was rejected. Sign in, then send your question again." + said,
+                                 "Sign in to Claude", SignInToolTip, () => StartClaudeSignInFlow(true));
+                return;
+            }
+            AddMessage("Yok-AI", prefix + AiErrorText(ex));
         }
 
         /// <summary>A plain explanation of why a request to the AI failed, instead of always blaming the internet.</summary>
@@ -4608,7 +4872,7 @@ namespace StealthAssistWPF
                 catch (Exception apiEx)
                 {
                     RemoveThinkingMessage(thinking);
-                    AddMessage("Yok-AI", "Analysis failed: " + AiErrorText(apiEx));
+                    ShowAiError("Analysis failed: ", apiEx);
                 }
             }
             catch (Exception ex)

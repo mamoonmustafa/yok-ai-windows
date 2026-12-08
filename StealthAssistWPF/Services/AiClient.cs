@@ -51,7 +51,7 @@ namespace StealthAssistWPF.Services
             string p = EffectiveProvider;
             if (p == null) return "No AI is set up. Install and sign in to Claude Code, or open Settings and add an API key.";
             if (p == AiProviders.ClaudeCode && FindClaudeCode() == null)
-                return "Claude Code was not found. Install it (https://claude.com/claude-code) and run 'claude' once to sign in.";
+                return "Claude Code was not found. Install it (https://claude.com/claude-code), then sign in from Settings.";
             if (AiProviders.NeedsKey(p) && string.IsNullOrWhiteSpace(settings.ApiKey))
                 return "Add your API key in Settings.";
             if (p == AiProviders.Custom && string.IsNullOrWhiteSpace(settings.BaseUrl))
@@ -145,8 +145,10 @@ namespace StealthAssistWPF.Services
                 if (!run.Succeeded)
                 {
                     string detail = string.IsNullOrEmpty(run.Error) ? run.Output : run.Error;
+                    if (LooksLikeAuthError(detail))
+                        throw new ClaudeSignInRequiredException(detail);
                     throw new Exception("Claude Code failed" + (string.IsNullOrEmpty(detail) ? "." : ": " + detail) +
-                                        " If you have not signed in yet, open a terminal and run 'claude' once.");
+                                        " If you have not signed in yet, use Sign in to Claude in Settings.");
                 }
                 return run.Output;
             }
@@ -172,7 +174,116 @@ namespace StealthAssistWPF.Services
                    e.Contains("strict-mcp-config") || e.Contains("effort");
         }
 
-        private static async Task<ClaudeRun> RunClaudeCodeAsync(string exe, string args, string workDir, string prompt)
+        // Claude Code's own wording when the sign-in is missing, expired or rejected. Specific phrases only:
+        // a loose match ("401" anywhere, "log in") would turn unrelated failures into a sign-in prompt.
+        private static readonly string[] AuthErrorPhrases =
+        {
+            "failed to authenticate", "oauth session", "oauth token", "not logged in", "please run /login",
+            "run /login", "invalid api key", "api error: 401", "authentication_error", "authentication failed"
+        };
+
+        private static bool LooksLikeAuthError(string error)
+        {
+            if (string.IsNullOrEmpty(error)) return false;
+            string e = error.ToLowerInvariant();
+            return AuthErrorPhrases.Any(e.Contains);
+        }
+
+        /// <summary>
+        /// Asks the user's Claude Code whether it is signed in ('claude auth status --json').
+        /// Returns null only when Claude Code isn't installed.
+        /// </summary>
+        public static async Task<ClaudeAuthStatus> GetClaudeAuthStatusAsync()
+        {
+            string exe = FindClaudeCode();
+            if (exe == null) return null;
+            try
+            {
+                ClaudeRun run = await RunClaudeCodeAsync(exe, "auth status --json", Path.GetTempPath(), null, TimeSpan.FromSeconds(15));
+
+                string output = run.Output ?? "";
+                if (!output.TrimStart().StartsWith("{"))
+                {
+                    // A Claude Code from before 'claude auth' rejects the command; anything else is a one-off failure.
+                    string all = (output + " " + run.Error).ToLowerInvariant();
+                    bool unsupported = all.Contains("unknown command") || all.Contains("unknown option") ||
+                                       all.Contains("unknown argument") || all.Contains("raw mode");
+                    return new ClaudeAuthStatus { State = unsupported ? ClaudeAuthState.Unsupported : ClaudeAuthState.Unknown };
+                }
+
+                JObject json = JObject.Parse(output);
+                JToken loggedIn = json["loggedIn"];
+                if (loggedIn == null || loggedIn.Type != JTokenType.Boolean)
+                    return new ClaudeAuthStatus { State = ClaudeAuthState.Unknown };
+
+                return new ClaudeAuthStatus
+                {
+                    State = (bool)loggedIn ? ClaudeAuthState.SignedIn : ClaudeAuthState.SignedOut,
+                    Email = StringAt(json, "email") ?? StringAt(json, "account.email") ?? StringAt(json, "oauthAccount.emailAddress")
+                };
+            }
+            catch
+            {
+                return new ClaudeAuthStatus { State = ClaudeAuthState.Unknown };
+            }
+        }
+
+        // The string at a JSON path, or null when it's missing or not a string (never throws).
+        private static string StringAt(JObject json, string path)
+        {
+            JToken token = json.SelectToken(path, false);
+            return token != null && token.Type == JTokenType.String ? (string)token : null;
+        }
+
+        /// <summary>
+        /// Opens a console window running 'claude auth login', which signs in through the user's browser.
+        /// With useLoginCommand false (Claude Code too old for 'auth'), opens interactive 'claude' instead, where the user types /login.
+        /// The caller owns (and disposes) the returned process.
+        /// </summary>
+        public static Process StartClaudeSignIn(bool useLoginCommand)
+        {
+            string exe = FindClaudeCode();
+            if (exe == null) return null;
+
+            string args = useLoginCommand ? "auth login" : "";
+            bool isScript = exe.EndsWith(".cmd", StringComparison.OrdinalIgnoreCase);
+            var psi = new ProcessStartInfo
+            {
+                // Start claude.exe itself (so its exit code is ours and killing it stops the sign-in);
+                // the npm install is a .cmd script, which needs cmd.exe.
+                FileName = isScript ? "cmd.exe" : exe,
+                Arguments = isScript ? "/c \"\"" + exe + "\" " + args + "\"" : args,
+                UseShellExecute = true,
+                WorkingDirectory = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)
+            };
+            return Process.Start(psi);
+        }
+
+        /// <summary>Stops a process and everything it started (for the npm .cmd install, cmd.exe and claude under it).</summary>
+        public static void KillProcessTree(Process process)
+        {
+            try
+            {
+                if (process == null || process.HasExited) return;
+                using (var kill = Process.Start(new ProcessStartInfo("taskkill", "/T /F /PID " + process.Id)
+                {
+                    UseShellExecute = false,
+                    CreateNoWindow = true
+                }))
+                {
+                    kill?.WaitForExit(5000);
+                }
+            }
+            catch { }
+            try { if (process != null && !process.HasExited) process.Kill(); } catch { }
+        }
+
+        private static Task<ClaudeRun> RunClaudeCodeAsync(string exe, string args, string workDir, string prompt)
+        {
+            return RunClaudeCodeAsync(exe, args, workDir, prompt, TimeSpan.FromMinutes(3));
+        }
+
+        private static async Task<ClaudeRun> RunClaudeCodeAsync(string exe, string args, string workDir, string prompt, TimeSpan timeout)
         {
             var psi = new ProcessStartInfo
             {
@@ -191,14 +302,17 @@ namespace StealthAssistWPF.Services
             using (var proc = new Process { StartInfo = psi })
             {
                 proc.Start();
-                byte[] input = new UTF8Encoding(false).GetBytes(prompt);
-                await proc.StandardInput.BaseStream.WriteAsync(input, 0, input.Length);
+                if (!string.IsNullOrEmpty(prompt))
+                {
+                    byte[] input = new UTF8Encoding(false).GetBytes(prompt);
+                    await proc.StandardInput.BaseStream.WriteAsync(input, 0, input.Length);
+                }
                 proc.StandardInput.Close();
 
                 Task<string> outTask = proc.StandardOutput.ReadToEndAsync();
                 Task<string> errTask = proc.StandardError.ReadToEndAsync();
 
-                await Task.WhenAny(Task.Run(() => proc.WaitForExit()), Task.Delay(TimeSpan.FromMinutes(3)));
+                await Task.WhenAny(Task.Run(() => proc.WaitForExit()), Task.Delay(timeout));
                 if (!proc.HasExited)
                 {
                     try { proc.Kill(); } catch { }
@@ -364,6 +478,38 @@ namespace StealthAssistWPF.Services
                 return (string)o["error"]?["message"] ?? (string)o["error"] ?? json;
             }
             catch { return json; }
+        }
+    }
+
+    public enum ClaudeAuthState
+    {
+        SignedIn,
+        SignedOut,
+        /// <summary>The check failed this time (slow start, unexpected output); try again later.</summary>
+        Unknown,
+        /// <summary>This Claude Code is too old to have 'claude auth'.</summary>
+        Unsupported
+    }
+
+    /// <summary>What 'claude auth status' reported.</summary>
+    public class ClaudeAuthStatus
+    {
+        public ClaudeAuthState State;
+        public string Email;
+        public bool LoggedIn => State == ClaudeAuthState.SignedIn;
+    }
+
+    /// <summary>Claude Code answered that it is not signed in, or that its sign-in expired or was rejected.</summary>
+    public class ClaudeSignInRequiredException : Exception
+    {
+        /// <summary>Claude Code's own words, shown to the user so a rejected key isn't mistaken for an expired sign-in.</summary>
+        public string Detail { get; }
+
+        public ClaudeSignInRequiredException(string detail)
+            : base("Your Claude sign-in has expired, is missing, or was rejected" +
+                   (string.IsNullOrWhiteSpace(detail) ? "." : ": " + detail.Trim()))
+        {
+            Detail = detail?.Trim();
         }
     }
 }

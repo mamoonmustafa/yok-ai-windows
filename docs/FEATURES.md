@@ -306,6 +306,7 @@ Open Settings (click the AI name at the bottom right), pick a provider, add a ke
 
 **Good to know**
 - With Claude Code, screenshots are written to a temporary folder for the request and deleted right after.
+- Settings shows whether Claude Code is signed in. If it isn't, or the sign-in expired, a **Sign in to Claude** button (in Settings, and in the chat when a question fails) opens your browser to sign in; Yok-AI notices when you're done. Your browser is visible in screen shares, so sign in before the meeting.
 - For screenshot questions the model must understand images. Claude models do; some free text-only models don't.
 
 ## 13. Chat with formatted answers

@@ -113,8 +113,8 @@ Click the AI name at the bottom of the window to open Settings again at any time
 
 **Using your own Claude Code**
 1. Install Claude Code: https://claude.com/claude-code
-2. Open a terminal and run `claude` once to sign in.
-3. Start Yok-AI. It finds `claude` on your PC and sends questions through it. No key is stored in Yok-AI.
+2. Start Yok-AI. It finds `claude` on your PC and sends questions through it. No key is stored in Yok-AI.
+3. If Claude Code isn't signed in (or its sign-in expired), Yok-AI says so and shows a **Sign in to Claude** button, in the chat and in Settings. It opens your browser; sign in there and Yok-AI notices when you're done. You can also run `claude` in a terminal once instead.
 
 <br clear="right" />
 
