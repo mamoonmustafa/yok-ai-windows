@@ -3,6 +3,7 @@
 ## 1.0.0 (first public release, not yet published)
 
 - Bring your own AI: your own Claude Code (found automatically), Claude API, OpenAI, Groq, OpenRouter, Ollama or any OpenAI-compatible server.
+- Sign in to Claude from inside Yok-AI: when Claude Code isn't signed in or its sign-in expired, a **Sign in to Claude** button (in the chat and in Settings) opens your browser, and Yok-AI notices when you're done. No terminal needed. Settings also shows whether Claude Code is signed in.
 - Free, offline live transcription with the Windows speech recognizer; Azure Speech optional with your own key.
 - Keys stored only on your PC, encrypted with Windows DPAPI. No server, account or telemetry.
 - `--screenshot-mode` start option for documentation and testing.

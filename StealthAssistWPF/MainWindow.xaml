@@ -172,6 +172,16 @@
                                     <TextBlock x:Name="ProviderHintText" TextWrapping="Wrap" FontSize="11" Margin="0,0,0,12"
                                                Foreground="{StaticResource TextSecondaryBrush}"/>
 
+                                    <!-- Claude Code sign-in: status and a button that signs in through the browser -->
+                                    <StackPanel x:Name="ClaudeSignInPanel" Margin="0,0,0,12" Visibility="Collapsed">
+                                        <TextBlock x:Name="ClaudeSignInStatusText" TextWrapping="Wrap" FontSize="12" Margin="0,0,0,6"
+                                                   Foreground="{StaticResource TextPrimaryBrush}"/>
+                                        <Button x:Name="ClaudeSignInButton" Content="Sign in to Claude"
+                                                Style="{StaticResource SmallActionButtonStyle}"
+                                                ToolTip="Opens your browser to sign in. Best done before your meeting."
+                                                Click="ClaudeSignInButton_Click"/>
+                                    </StackPanel>
+
                                     <!-- Status Text -->
                                     <TextBlock x:Name="LoginStatusText" Foreground="{StaticResource WarningRedBrush}" 
                                    TextAlignment="Center" TextWrapping="Wrap" Margin="0,0,0,25" 

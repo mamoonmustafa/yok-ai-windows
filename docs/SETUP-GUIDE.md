@@ -89,7 +89,9 @@ If you see *"claude is not recognized..."*, see [Problems and fixes](#claude-is-
 
 ### Step 2.5: Sign in (only once)
 
-Type this and press **Enter**:
+**Easiest:** skip this step. When Yok-AI starts and Claude Code isn't signed in, it shows a **Sign in to Claude** button (also in Settings). Click it, sign in in the browser window that opens, and Yok-AI notices when you're done.
+
+To sign in from PowerShell instead, type this and press **Enter**:
 
 ```powershell
 claude
@@ -309,9 +311,9 @@ Close Yok-AI and start it normally (double-click `YokAI.exe`, or your normal sho
 
 Yok-AI looks for Claude Code in the usual install places. Check that `claude --version` works in a **new** PowerShell window, then **close Yok-AI completely and start it again**.
 
-### Yok-AI says "Claude Code failed" or "If you have not signed in yet..."
+### Yok-AI says "Your Claude sign-in has expired or is missing"
 
-Your sign-in is missing or expired. Open PowerShell, run `claude`, sign in again (Step 2.5), type `/exit`, then try again in Yok-AI.
+Click **Sign in to Claude** under that message (or in Settings), sign in in your browser, then send your question again. If the button doesn't help, open PowerShell, run `claude`, sign in again (Step 2.5), type `/exit`, then try again in Yok-AI.
 
 ### "Claude Code took too long to answer"
 
