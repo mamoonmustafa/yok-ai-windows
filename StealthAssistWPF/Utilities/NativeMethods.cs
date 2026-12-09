@@ -54,6 +54,59 @@ namespace StealthAssistWPF.Utilities
             return SetWindowDisplayAffinityNative(hWnd, ScreenshotMode ? (uint)WDA_NONE : dwAffinity);
         }
 
+        [StructLayout(LayoutKind.Sequential)]
+        private struct OSVERSIONINFOEX
+        {
+            public int dwOSVersionInfoSize;
+            public int dwMajorVersion;
+            public int dwMinorVersion;
+            public int dwBuildNumber;
+            public int dwPlatformId;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)]
+            public string szCSDVersion;
+            public ushort wServicePackMajor;
+            public ushort wServicePackMinor;
+            public ushort wSuiteMask;
+            public byte wProductType;
+            public byte wReserved;
+        }
+
+        [DllImport("ntdll.dll", CharSet = CharSet.Unicode)]
+        private static extern int RtlGetVersion(ref OSVERSIONINFOEX info);
+
+        /// <summary>
+        /// The real Windows build number. Environment.OSVersion can report an older version when the
+        /// app manifest doesn't list the newer OS, RtlGetVersion doesn't. 0 if it can't be read.
+        /// </summary>
+        public static int WindowsBuild
+        {
+            get
+            {
+                try
+                {
+                    var info = new OSVERSIONINFOEX { dwOSVersionInfoSize = Marshal.SizeOf(typeof(OSVERSIONINFOEX)) };
+                    return RtlGetVersion(ref info) == 0 ? info.dwBuildNumber : 0;
+                }
+                catch
+                {
+                    return 0;
+                }
+            }
+        }
+
+        /// <summary>
+        /// WDA_EXCLUDEFROMCAPTURE really hides the window only from Windows 10 version 2004 (build 19041).
+        /// On older builds Windows accepts it but treats it as WDA_MONITOR: a black box in captures.
+        /// </summary>
+        public static bool CaptureExclusionSupported
+        {
+            get
+            {
+                int build = WindowsBuild;
+                return build == 0 || build >= 19041; // unknown build: assume a current Windows
+            }
+        }
+
         [DllImport("user32.dll", SetLastError = true)]
         public static extern int GetWindowLong(IntPtr hWnd, int nIndex);
 

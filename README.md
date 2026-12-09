@@ -54,14 +54,14 @@ Every feature, with why it exists and how to use it, is explained in the **[Feat
 - The mouse pointer gives nothing away: it stays a plain arrow over Yok-AI, and click-through mode (`Ctrl+Alt+T`) passes the mouse to the window behind, so the pointer looks exactly like that window's.
 - Global shortcuts work from any app, so you never need to click on it.
 - Keystroke protection: what you type goes only into Yok-AI, not the app underneath.
-- On-screen keyboard (⌨): click keys with the mouse so nothing is typed on the real keyboard; no keylogger can read it, not even one that started after Yok-AI.
+- On-screen keyboard (**Keyboard** button): click keys with the mouse so nothing is typed on the real keyboard; no keylogger can read it, not even one that started after Yok-AI.
 - Emergency exit closes it instantly and deletes your saved settings.
 
 **AI chat**
 - Works with your own Claude Code, Claude API, OpenAI, Groq, OpenRouter, Ollama or any OpenAI-compatible server.
-- Send one screenshot or several at once, with thumbnails you can remove before sending. Or turn on auto-send (⚡) to send each screenshot the moment you take it.
-- Reply to a specific answer (↩) or pin one (📌) to focus on it.
-- Chat memory on or off (🧠): keep the conversation, or ask each question fresh.
+- Send one screenshot or several at once, with thumbnails you can remove before sending. Or turn on auto-send (**Auto-send** button) to send each screenshot the moment you take it.
+- Reply to a specific answer (**Reply**) or pin one (**Focus**) to focus on it.
+- Chat memory on or off (**Memory** button): keep the conversation, or ask each question fresh.
 
 **Live meeting transcription**
 - Free and offline by default, using the speech recognizer built into Windows. Optional Azure Speech for higher accuracy with your own key.
@@ -70,10 +70,10 @@ Every feature, with why it exists and how to use it, is explained in the **[Feat
 - AI notes every few seconds: key points, open questions and suggested actions.
 - Select any part of the transcript (or press Enter in it) to ask the AI about it.
 - Records the meeting audio to a local WAV file, and exports the session.
-- Show or hide the transcript block (📝) to give the chat more room; transcription keeps running while hidden.
+- Show or hide the transcript block (**Transcript** button) to give the chat more room; transcription keeps running while hidden.
 
 **Meeting context**
-- Set default instructions (📋) for transcript lines, screenshots and selected text, so every answer fits your meeting.
+- Set default instructions (**Prompts** button) for transcript lines, screenshots and selected text, so every answer fits your meeting.
 
 ## Choose your AI
 
@@ -135,7 +135,7 @@ If another app already uses one of these, Yok-AI shows a one-line warning at sta
 | Main window | Keyboard shortcuts (?) |
 |---|---|
 | <img src="docs/screenshots/main-window.png" alt="Main window" /> | <img src="docs/screenshots/shortcuts.png" alt="Shortcuts panel" /> |
-| **Live transcription** | **Meeting context (📋)** |
+| **Live transcription** | **Meeting context (Prompts)** |
 | <img src="docs/screenshots/transcription.png" alt="Live transcription" /> | <img src="docs/screenshots/context.png" alt="Default prompts panel" /> |
 
 ## Privacy

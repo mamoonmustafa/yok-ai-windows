@@ -145,7 +145,7 @@ The first time it starts, Yok-AI shows the **Settings** screen.
 2. **API key:** leave it **empty**. Claude Code doesn't need one.
 3. **Model:** leave it **empty** to use Claude Code's default model.
 4. **Azure Speech key and region:** leave them **empty**. Transcription then uses the free speech recognizer built into Windows.
-5. Click **SAVE**.
+5. Click **Save and start**.
 
 You should see a message like *"Settings saved. Using Claude Code (your own, no key)."*
 The AI's name also appears at the bottom of the window. **Click it at any time to open Settings again.**
@@ -181,12 +181,12 @@ Click the **?** button in the app to see this list.
 
 ### Buttons at the top
 
-- **🖱 Click-through:** the mouse goes through Yok-AI to the window behind it. You still see Yok-AI, but you can click, scroll and select in the app underneath. Press **Ctrl+Alt+T** to type or click in Yok-AI again: click-through turns off and the cursor goes into the message box (the button can't be clicked while click-through is on).
-- **⌨ On-screen keyboard:** opens a keyboard you click with the mouse. Nothing is typed on the real keyboard, so no keylogger can read it — use it for passwords and other secrets. Click a key to type it; **Shift** works for one key; **Enter** sends. Click ⌨ again to hide it.
-- **📝 Live transcript:** shows or hides the Live Meeting Transcription block. Hide it when you only need the chat; a running transcription keeps going in the background. Yok-AI remembers your choice next time.
-- **📋 Meeting context:** set default instructions so every answer fits your meeting (for example "I am in a sales call for product X").
-- **🧠 Chat memory:** on = the AI remembers the conversation. Off = each question is answered fresh.
-- On an answer: **↩** replies to that specific answer, **📌** pins it.
+- **Click-through:** the mouse goes through Yok-AI to the window behind it. You still see Yok-AI, but you can click, scroll and select in the app underneath. Press **Ctrl+Alt+T** to type or click in Yok-AI again: click-through turns off and the cursor goes into the message box (the button can't be clicked while click-through is on).
+- **Keyboard (on-screen keyboard):** opens a keyboard you click with the mouse. Nothing is typed on the real keyboard, so no keylogger can read it — use it for passwords and other secrets. Click a key to type it; **Shift** works for one key; **Enter** sends. Click **Keyboard** again to hide it.
+- **Transcript:** shows or hides the Live Meeting Transcription block. Hide it when you only need the chat; a running transcription keeps going in the background. Yok-AI remembers your choice next time.
+- **Prompts (meeting context):** set default instructions so every answer fits your meeting (for example "I am in a sales call for product X").
+- **Memory (chat memory):** on = the AI remembers the conversation. Off = each question is answered fresh.
+- On an answer: **Reply** answers a follow-up about that answer, **Focus** pins it.
 
 ### See through the window (opacity)
 
@@ -631,7 +631,7 @@ The repository includes a [`CLAUDE.md`](../CLAUDE.md) file. It tells Claude Code
 - [ ] Signed in once with `claude`
 - [ ] Yok-AI zip downloaded and **extracted**
 - [ ] `YokAI.exe` started (More info → Run anyway, if asked)
-- [ ] Settings: provider **Automatic**, API key empty → **SAVE**
+- [ ] Settings: provider **Automatic**, API key empty → **Save and start**
 - [ ] Asked a test question and got an answer
 - [ ] (Optional) English speech pack added, transcription toggle on
 

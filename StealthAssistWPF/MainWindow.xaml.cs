@@ -704,6 +704,88 @@ namespace StealthAssistWPF
             ShowLoginScreen();
         }
 
+        private void SettingsButton_Click(object sender, RoutedEventArgs e)
+        {
+            ShowLoginScreen();
+        }
+
+        private enum CaptureHiding { Hidden, BlackBox, Failed, ScreenshotMode }
+
+        /// <summary>
+        /// Excludes the window from screen capture and updates the title-bar badge and welcome card
+        /// with what really happened. Every place that (re)applies the affinity goes through here,
+        /// so a later failure turns the badge red too.
+        /// </summary>
+        private void ApplyCaptureHiding()
+        {
+            if (_windowHandle == IntPtr.Zero) return;
+
+            bool accepted = Utilities.NativeMethods.SetWindowDisplayAffinity(_windowHandle, Utilities.NativeMethods.WDA_EXCLUDEFROMCAPTURE);
+            if (!accepted) // one retry if Windows refuses
+            {
+                accepted = Utilities.NativeMethods.SetWindowDisplayAffinity(_windowHandle, Utilities.NativeMethods.WDA_EXCLUDEFROMCAPTURE);
+            }
+
+            CaptureHiding state;
+            if (Utilities.NativeMethods.ScreenshotMode) state = CaptureHiding.ScreenshotMode;
+            else if (!accepted) state = CaptureHiding.Failed;
+            else if (!Utilities.NativeMethods.CaptureExclusionSupported) state = CaptureHiding.BlackBox;
+            else state = CaptureHiding.Hidden;
+
+            try
+            {
+                if (Dispatcher.CheckAccess()) ShowCaptureHidingState(state);
+                else Dispatcher.InvokeAsync(() => ShowCaptureHidingState(state));
+            }
+            catch
+            {
+                // The badge is only information: never let it break hiding the window
+            }
+        }
+
+        /// <summary>
+        /// The title-bar badge and the welcome card's promise. Green "Hidden" only when Windows really
+        /// hides the window; amber "Visible" with --screenshot-mode; amber "Black box" on Windows 10
+        /// before version 2004 (shares show a black rectangle); red "Not hidden" when Windows refused.
+        /// </summary>
+        private void ShowCaptureHidingState(CaptureHiding state)
+        {
+            const string intro = "Ask anything below, or let Yok-AI look at your screen. ";
+            switch (state)
+            {
+                case CaptureHiding.ScreenshotMode:
+                    SetCaptureBadge("Visible", "WarningAmberBrush", 0xF5, 0xB5, 0x44,
+                        "Started with --screenshot-mode: this window shows up in screenshots and screen sharing.");
+                    WelcomePrivacyText.Text = intro + "Started with --screenshot-mode, so this window shows up in screen shares.";
+                    break;
+                case CaptureHiding.Hidden:
+                    SetCaptureBadge("Hidden", "SuccessGreenBrush", 0x3D, 0xD6, 0x8C,
+                        "Hidden from screen sharing, recordings, Alt+Tab and the taskbar. Only you can see it.");
+                    WelcomePrivacyText.Text = intro + "People in your call can't see this window.";
+                    break;
+                case CaptureHiding.BlackBox:
+                    SetCaptureBadge("Black box", "WarningAmberBrush", 0xF5, 0xB5, 0x44,
+                        "This version of Windows can't fully hide windows: screen shares show a black box where Yok-AI is. Update to Windows 10 version 2004 or later to hide it completely.");
+                    WelcomePrivacyText.Text = intro + "Careful: on this version of Windows, people in your call see a black box where Yok-AI is. Update to Windows 10 version 2004 or later to hide it completely.";
+                    break;
+                default:
+                    SetCaptureBadge("Not hidden", "WarningRedBrush", 0xF0, 0x56, 0x5A,
+                        "Windows didn't allow hiding this window from capture, so it shows up in screen shares. Restart Yok-AI; if it stays red, don't share the screen it's on.");
+                    WelcomePrivacyText.Text = intro + "Careful: Windows didn't allow hiding Yok-AI, so it shows up if you share your screen. Restart Yok-AI to try again.";
+                    break;
+            }
+        }
+
+        private void SetCaptureBadge(string text, string brushKey, byte r, byte g, byte b, string toolTip)
+        {
+            var brush = (SolidColorBrush)FindResource(brushKey);
+            StealthStatusText.Text = text;
+            StealthStatusText.Foreground = brush;
+            StealthStatusDot.Fill = brush;
+            StealthStatusPill.Background = new SolidColorBrush(Color.FromArgb(0x1A, r, g, b));
+            StealthStatusPill.ToolTip = toolTip;
+        }
+
         private void ShowLoginError(string message)
         {
             Dispatcher.Invoke(() => {
@@ -731,7 +813,7 @@ namespace StealthAssistWPF
                 ApplyWindowAlpha();
 
                 // Now apply the display affinity to hide from screen capture
-                Utilities.NativeMethods.SetWindowDisplayAffinity(_windowHandle, Utilities.NativeMethods.WDA_EXCLUDEFROMCAPTURE);
+                ApplyCaptureHiding();
 
                 // Apply other stealth techniques
                 InitializeAntiDetection();
@@ -784,7 +866,7 @@ namespace StealthAssistWPF
                 Utilities.NativeMethods.SetWindowLong(_windowHandle, Utilities.NativeMethods.GWL_EXSTYLE, exStyle);
 
                 // Exclude from screen capture
-                Utilities.NativeMethods.SetWindowDisplayAffinity(_windowHandle, Utilities.NativeMethods.WDA_EXCLUDEFROMCAPTURE);
+                ApplyCaptureHiding();
             }
             catch
             {
@@ -931,7 +1013,7 @@ namespace StealthAssistWPF
                     base64Image = CaptureScreenToBase64();
                     this.Show();
                     // Reapply the display affinity just to be safe
-                    Utilities.NativeMethods.SetWindowDisplayAffinity(_windowHandle, Utilities.NativeMethods.WDA_EXCLUDEFROMCAPTURE);
+                    ApplyCaptureHiding();
                 }
                 else
                 {
@@ -999,7 +1081,6 @@ namespace StealthAssistWPF
 
         private void Window_Loaded(object sender, RoutedEventArgs e)
         {
-
             CheckPreviousLogin();
             // Get the window handle
             if (_windowHandle == IntPtr.Zero)
@@ -1179,21 +1260,38 @@ namespace StealthAssistWPF
 
         #region Real-time Transcription
 
+        // True while transcription is starting or stopping: starting takes a moment, and a second
+        // click in that time would start a second audio capture and recording.
+        private bool isTogglingTranscription = false;
+
         private async void TranscriptionToggle_Click(object sender, MouseButtonEventArgs e)
         {
+            if (isTogglingTranscription) return;
+
             if (!isLoggedIn)
             {
                 AddMessage("Yok-AI", "Please log in to use real-time transcription.");
                 return;
             }
 
-            if (!isTranscriptionUIEnabled)
+            isTogglingTranscription = true;
+            try
             {
-                await EnableTranscription();
+                if (!isTranscriptionUIEnabled)
+                {
+                    TranscriptionStatusText.Text = "Starting...";
+                    await EnableTranscription();
+                }
+                else
+                {
+                    await DisableTranscription();
+                }
             }
-            else
+            finally
             {
-                await DisableTranscription();
+                isTogglingTranscription = false;
+                // If starting failed, put the status back from "Starting..." to "Disabled"
+                if (!isTranscriptionUIEnabled) UpdateTranscriptionToggleUI();
             }
         }
         private async Task EnableTranscription()
@@ -1202,6 +1300,15 @@ namespace StealthAssistWPF
             {
                 // Start the actual transcription
                 await StartRealtimeTranscription();
+
+                // StartRealtimeTranscription reports its own problems (no speech pack, Azure error...)
+                // and returns without starting. Then leave the switch off instead of showing it on.
+                if (!isRealtimeTranscriptionActive)
+                {
+                    isTranscriptionUIEnabled = false;
+                    UpdateTranscriptionToggleUI();
+                    return;
+                }
 
                 // Update UI state
                 isTranscriptionUIEnabled = true;
@@ -1239,10 +1346,10 @@ namespace StealthAssistWPF
             if (isTranscriptionUIEnabled)
             {
                 // Enabled state - bright and active
-                ToggleBackground.Background = new SolidColorBrush(Color.FromRgb(0, 120, 215)); // Blue
+                ToggleBackground.Background = (Brush)FindResource("AccentGradientBrush");
                 ToggleSlider.Fill = new SolidColorBrush(Colors.White);
                 ToggleSlider.HorizontalAlignment = HorizontalAlignment.Right;
-                ToggleSlider.Margin = new Thickness(0, 0, 4, 0);
+                ToggleSlider.Margin = new Thickness(0, 0, 3, 0);
                 ToggleIcon.Text = "🎤";
                 ToggleIcon.Foreground = new SolidColorBrush(Colors.White);
                 ToggleIcon.HorizontalAlignment = HorizontalAlignment.Right;
@@ -1258,10 +1365,10 @@ namespace StealthAssistWPF
             else
             {
                 // Disabled state - dark and inactive
-                ToggleBackground.Background = new SolidColorBrush(Color.FromRgb(64, 64, 64)); // Dark gray
-                ToggleSlider.Fill = new SolidColorBrush(Color.FromRgb(102, 102, 102));
+                ToggleBackground.Background = (Brush)FindResource("BorderLightBrush");
+                ToggleSlider.Fill = (Brush)FindResource("TextSecondaryBrush");
                 ToggleSlider.HorizontalAlignment = HorizontalAlignment.Left;
-                ToggleSlider.Margin = new Thickness(4, 0, 0, 0);
+                ToggleSlider.Margin = new Thickness(3, 0, 0, 0);
                 ToggleIcon.Text = "🔇";
                 ToggleIcon.Foreground = new SolidColorBrush(Color.FromRgb(153, 153, 153));
                 ToggleIcon.HorizontalAlignment = HorizontalAlignment.Left;
@@ -2387,7 +2494,7 @@ namespace StealthAssistWPF
 
                 // Add timestamp
                 Run timeRun = new Run($"[{DateTime.Now:HH:mm:ss}] ");
-                timeRun.Foreground = new SolidColorBrush(Color.FromRgb(80, 80, 80)); // Dimmed Gray
+                timeRun.Foreground = (Brush)FindResource("TextMutedBrush");
                 timeRun.FontSize = 9;  // Slightly smaller
                 timeRun.FontWeight = FontWeights.Light;  // Lighter weight
 
@@ -2432,7 +2539,7 @@ namespace StealthAssistWPF
 
                 // Add timestamp
                 Run timeRun = new Run($"[{DateTime.Now:HH:mm:ss}] ");
-                timeRun.Foreground = new SolidColorBrush(Color.FromRgb(100, 149, 237)); // Dimmed SkyBlue
+                timeRun.Foreground = new SolidColorBrush(Color.FromRgb(139, 128, 255)); // Soft accent
                 timeRun.FontSize = 9;  // Slightly smaller
                 timeRun.FontWeight = FontWeights.Light;  // Lighter weight
 
@@ -2660,15 +2767,8 @@ namespace StealthAssistWPF
                     // Set transparency using SetLayeredWindowAttributes instead of WPF's AllowsTransparency
                     ApplyWindowAlpha();
 
-                    // Set the window to be excluded from capture
-                    bool result = Utilities.NativeMethods.SetWindowDisplayAffinity(_windowHandle, Utilities.NativeMethods.WDA_EXCLUDEFROMCAPTURE);
-                    
-                    // If that fails, try WDA_MONITOR as fallback (black box in capture)
-                    if (!result)
-                    {
-                        // Set the window to be excluded from capture
-                        Utilities.NativeMethods.SetWindowDisplayAffinity(_windowHandle, Utilities.NativeMethods.WDA_EXCLUDEFROMCAPTURE);
-                    }
+                    // Exclude the window from capture; this also updates the title-bar badge
+                    ApplyCaptureHiding();
 
                     // Additional window tweaks that help with release mode
                     this.ShowInTaskbar = false;
@@ -2677,7 +2777,8 @@ namespace StealthAssistWPF
             }
             catch
             {
-                // Silent fail - no logs
+                // Silent fail - no logs. The badge was already set by ApplyCaptureHiding (here or
+                // when the window was created), so a failure in the tweaks above doesn't change it.
             }
         }
 
@@ -2702,7 +2803,7 @@ namespace StealthAssistWPF
                     ApplyWindowAlpha();
 
                     // Reapply display affinity
-                    Utilities.NativeMethods.SetWindowDisplayAffinity(_windowHandle, Utilities.NativeMethods.WDA_EXCLUDEFROMCAPTURE);
+                    ApplyCaptureHiding();
                 }
             });
         }
@@ -2820,12 +2921,17 @@ namespace StealthAssistWPF
 
         #region UI Visibility
 
+        private Size sizeBeforeHide;
+
         private void ToggleVisibility()
         {
             isMinimized = !isMinimized;
 
             if (isMinimized)
             {
+                // Remember the size so showing it again restores what the user had
+                sizeBeforeHide = new Size(this.ActualWidth, this.ActualHeight);
+
                 // Shrink to minimal presence but still accessible
                 this.Width = 5;
                 this.Height = 5;
@@ -2844,9 +2950,9 @@ namespace StealthAssistWPF
             }
             else
             {
-                // Restore normal size and show content
-                this.Width = 500;
-                this.Height = 650;
+                // Restore the size it had before it was hidden
+                this.Width = sizeBeforeHide.Width > 50 ? sizeBeforeHide.Width : 480;
+                this.Height = sizeBeforeHide.Height > 50 ? sizeBeforeHide.Height : 700;
                 MainBorder.Effect = null;
                 MainBorder.Opacity = 1;
             }
@@ -2881,7 +2987,7 @@ namespace StealthAssistWPF
             if (isEnhancedKeyProtectionActive)
             {
                 // Visual indicator that protection is active
-                UserInput.Background = new SolidColorBrush(MediaColor.FromRgb(30, 30, 30));
+                UserInput.Background = (SolidColorBrush)FindResource("AccentSoftBrush");
 
                 // Focus the appropriate input field based on current mode, but with a slight delay
                 Dispatcher.InvokeAsync(() => {
@@ -3261,12 +3367,12 @@ namespace StealthAssistWPF
             // Create a special bubble for screenshot thumbnails
             Border thumbnailBubble = new Border
             {
-                Background = new SolidColorBrush(Color.FromRgb(40, 40, 40)),
-                BorderBrush = new SolidColorBrush(Color.FromRgb(60, 60, 60)),
+                Background = (SolidColorBrush)FindResource("BackgroundLightBrush"),
+                BorderBrush = (SolidColorBrush)FindResource("BorderDarkBrush"),
                 BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(8),
+                CornerRadius = new CornerRadius(12),
                 Padding = new Thickness(12, 8, 12, 8),
-                Margin = new Thickness(50, 4, 8, 4),
+                Margin = new Thickness(50, 4, 10, 4),
                 HorizontalAlignment = HorizontalAlignment.Right,
                 MaxWidth = 300
             };
@@ -3281,7 +3387,9 @@ namespace StealthAssistWPF
 
             TextBlock iconText = new TextBlock
             {
-                Text = "📷",
+                Text = "",
+                FontFamily = (FontFamily)FindResource("IconFont"),
+                Foreground = (SolidColorBrush)FindResource("AccentBlueBrush"),
                 FontSize = 14,
                 Margin = new Thickness(0, 0, 8, 0),
                 VerticalAlignment = VerticalAlignment.Center
@@ -3290,7 +3398,7 @@ namespace StealthAssistWPF
             TextBlock screenshotText = new TextBlock
             {
                 Text = $"Screenshot {screenshotNumber} captured",
-                Foreground = new SolidColorBrush(Color.FromRgb(173, 216, 230)),
+                Foreground = (SolidColorBrush)FindResource("TextPrimaryBrush"),
                 FontSize = 11,
                 VerticalAlignment = VerticalAlignment.Center
             };
@@ -3552,7 +3660,7 @@ namespace StealthAssistWPF
                     return new SolidColorBrush(Colors.White);
                 case "debug":
                 default:
-                    return new SolidColorBrush(Color.FromRgb(150, 150, 150));
+                    return new SolidColorBrush(Color.FromRgb(184, 190, 202));
             }
         }
 
@@ -3899,17 +4007,17 @@ namespace StealthAssistWPF
         {
             Border codeContainer = new Border
             {
-                Background = new SolidColorBrush(Color.FromRgb(40, 40, 40)),
-                BorderBrush = new SolidColorBrush(Color.FromRgb(60, 60, 60)),
+                Background = (SolidColorBrush)FindResource("BackgroundDarkBrush"),
+                BorderBrush = (SolidColorBrush)FindResource("BorderDarkBrush"),
                 BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(4),
+                CornerRadius = new CornerRadius(8),
                 Padding = new Thickness(12, 8, 12, 8),
                 Margin = new Thickness(0, 4, 0, 8)
             };
 
             RichTextBox codeText = CreateSelectableTextBox(code,
-                new SolidColorBrush(Color.FromRgb(0, 191, 255)), 11);
-            codeText.FontFamily = new FontFamily("Consolas");
+                new SolidColorBrush(Color.FromRgb(214, 222, 235)), 11);
+            codeText.FontFamily = new FontFamily("Cascadia Mono, Consolas");
             codeText.Margin = new Thickness(0);
 
             codeContainer.Child = codeText;
@@ -3923,56 +4031,20 @@ namespace StealthAssistWPF
 
         private Border CreateReplyButton(string messageId, string messageContent)
         {
-            // Container for both buttons
+            // A quiet row of actions under an AI answer
             Border buttonContainer = new Border
             {
-                HorizontalAlignment = HorizontalAlignment.Right,
-                VerticalAlignment = VerticalAlignment.Top,
-                Margin = new Thickness(0, -8, -8, 0),
-                Background = Brushes.Transparent,
-                Width = 48, // Increased width for two buttons
-                Height = 24
+                HorizontalAlignment = HorizontalAlignment.Left,
+                Margin = new Thickness(-6, 4, 0, 0),
+                Background = Brushes.Transparent
             };
 
-            // Container for the two buttons side by side
-            StackPanel buttonPanel = new StackPanel
-            {
-                Orientation = Orientation.Horizontal,
-                HorizontalAlignment = HorizontalAlignment.Right
-            };
+            StackPanel buttonPanel = new StackPanel { Orientation = Orientation.Horizontal };
 
-            // The reply button
-            Button replyButton = new Button
-            {
-                Width = 20,
-                Height = 20,
-                Background = new SolidColorBrush(Color.FromArgb(0, 255, 255, 255)),
-                BorderThickness = new Thickness(0),
-                Cursor = Cursors.Hand,
-                Content = "↩️",
-                FontSize = 10,
-                Foreground = new SolidColorBrush(Color.FromArgb(180, 255, 255, 255)),
-                HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center,
-                Opacity = 0.7,
-                Margin = new Thickness(0, 0, 2, 0)
-            };
-
-            // The focus button
-            Button focusButton = new Button
-            {
-                Width = 20,
-                Height = 20,
-                Background = new SolidColorBrush(Color.FromArgb(0, 255, 255, 255)),
-                BorderThickness = new Thickness(0),
-                Cursor = Cursors.Hand,
-                Content = "📌",
-                FontSize = 10,
-                Foreground = new SolidColorBrush(Color.FromArgb(180, 255, 255, 255)),
-                HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center,
-                Opacity = 0.7
-            };
+            Button replyButton = CreateBubbleActionButton("", "Reply",
+                "Ask a follow-up about this answer");
+            Button focusButton = CreateBubbleActionButton("", "Focus",
+                "Show only this answer in a small window (Esc to go back)");
 
             // Store message content for reply functionality
             if (!messageContentMap.ContainsKey(messageId))
@@ -3981,60 +4053,38 @@ namespace StealthAssistWPF
                 messageContentMap[messageId] = cleanContent;
             }
 
-            // Set button commands
             replyButton.Tag = messageId;
             replyButton.Click += ReplyButton_Click;
 
             focusButton.Tag = messageId;
             focusButton.Click += FocusButton_Click;
 
-            // Hover effects for reply button
-            replyButton.MouseEnter += (s, e) =>
-            {
-                replyButton.Opacity = 1;
-                replyButton.Background = new SolidColorBrush(Color.FromArgb(180, 60, 60, 60));
-            };
-
-            replyButton.MouseLeave += (s, e) =>
-            {
-                replyButton.Opacity = 0.4;
-                replyButton.Background = new SolidColorBrush(Color.FromArgb(100, 80, 80, 80));
-            };
-
-            // Hover effects for focus button
-            focusButton.MouseEnter += (s, e) =>
-            {
-                focusButton.Opacity = 1;
-                focusButton.Background = new SolidColorBrush(Color.FromArgb(180, 60, 60, 60));
-            };
-
-            focusButton.MouseLeave += (s, e) =>
-            {
-                focusButton.Opacity = 0.4;
-                focusButton.Background = new SolidColorBrush(Color.FromArgb(100, 80, 80, 80));
-            };
-
-            // Show buttons on container hover
-            buttonContainer.MouseEnter += (s, e) =>
-            {
-                replyButton.Opacity = 0.8;
-                focusButton.Opacity = 0.8;
-                replyButton.Background = new SolidColorBrush(Color.FromArgb(180, 60, 60, 60));
-                focusButton.Background = new SolidColorBrush(Color.FromArgb(180, 60, 60, 60));
-            };
-
-            buttonContainer.MouseLeave += (s, e) =>
-            {
-                replyButton.Opacity = 0.7;
-                focusButton.Opacity = 0.7;
-            };
-
-            // Add buttons to panel
             buttonPanel.Children.Add(replyButton);
             buttonPanel.Children.Add(focusButton);
 
             buttonContainer.Child = buttonPanel;
             return buttonContainer;
+        }
+
+        private Button CreateBubbleActionButton(string glyph, string label, string toolTip)
+        {
+            var content = new StackPanel { Orientation = Orientation.Horizontal };
+            content.Children.Add(new TextBlock
+            {
+                Text = glyph,
+                FontFamily = (FontFamily)FindResource("IconFont"),
+                FontSize = 11,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 0, 5, 0)
+            });
+            content.Children.Add(new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center });
+
+            return new Button
+            {
+                Style = (Style)FindResource("BubbleActionButtonStyle"),
+                Content = content,
+                ToolTip = toolTip
+            };
         }
 
         private string CleanMessageForReply(string content)
@@ -4119,9 +4169,9 @@ namespace StealthAssistWPF
 
                         // Add inline code
                         Run codeRun = new Run(text.Substring(codeStart + 1, codeEnd - codeStart - 1));
-                        codeRun.Background = new SolidColorBrush(Color.FromRgb(40, 40, 40));
-                        codeRun.FontFamily = new FontFamily("Consolas");
-                        codeRun.Foreground = new SolidColorBrush(Color.FromRgb(0, 191, 255));
+                        codeRun.Background = (SolidColorBrush)FindResource("SurfaceRaisedBrush");
+                        codeRun.FontFamily = new FontFamily("Cascadia Mono, Consolas");
+                        codeRun.Foreground = new SolidColorBrush(Color.FromRgb(240, 179, 126));
                         inlines.Add(codeRun);
 
                         pos = codeEnd + 1;
@@ -5196,10 +5246,8 @@ namespace StealthAssistWPF
                 Focusable = false, // never take focus away from the message box
                 Cursor = System.Windows.Input.Cursors.Hand,
                 FontSize = 13,
-                Foreground = (SolidColorBrush)FindResource("TextPrimaryBrush"),
-                Background = (SolidColorBrush)FindResource("BackgroundLightBrush"),
-                BorderBrush = (SolidColorBrush)FindResource("BorderDarkBrush"),
-                BorderThickness = new Thickness(1)
+                Style = (Style)FindResource("ModernButtonStyle"),
+                Padding = new Thickness(0)
             };
         }
 
@@ -5571,9 +5619,10 @@ namespace StealthAssistWPF
                 // Restore focused message properties
                 if (focusedMessageBubble != null)
                 {
-                    focusedMessageBubble.HorizontalAlignment = HorizontalAlignment.Left; // or Right for user messages
-                    focusedMessageBubble.VerticalAlignment = VerticalAlignment.Top;
-                    focusedMessageBubble.Margin = new Thickness(8, 4, 8, 4); // Default bubble margin
+                    // Back to what the bubble's style says (left for answers, right for questions)
+                    focusedMessageBubble.ClearValue(HorizontalAlignmentProperty);
+                    focusedMessageBubble.ClearValue(VerticalAlignmentProperty);
+                    focusedMessageBubble.ClearValue(MarginProperty);
                 }
 
                 // Restore all hidden elements
@@ -5627,7 +5676,7 @@ namespace StealthAssistWPF
                     ApplyWindowAlpha();
 
                     // Reapply display affinity (anti-capture)
-                    Utilities.NativeMethods.SetWindowDisplayAffinity(_windowHandle, Utilities.NativeMethods.WDA_EXCLUDEFROMCAPTURE);
+                    ApplyCaptureHiding();
 
                     // Ensure topmost
                     this.Topmost = true;
@@ -5722,26 +5771,18 @@ namespace StealthAssistWPF
 
                     Button removeButton = new Button
                     {
-                        Background = Brushes.Transparent,
-                        BorderThickness = new Thickness(0),
-                        Width = 18,
-                        Height = 18,
-                        Cursor = Cursors.Hand,
+                        Style = (Style)FindResource("CloseButtonStyle"),
+                        Background = new SolidColorBrush(Color.FromArgb(190, 15, 17, 21)),
+                        Foreground = Brushes.White,
+                        Content = "",
+                        FontSize = 7,
+                        Width = 20,
+                        Height = 20,
+                        HorizontalAlignment = HorizontalAlignment.Right,
+                        VerticalAlignment = VerticalAlignment.Top,
+                        Margin = new Thickness(0, 3, 3, 0),
                         ToolTip = "Remove screenshot"
                     };
-
-                    // Remove button content
-                    TextBlock removeIcon = new TextBlock
-                    {
-                        Text = "✕",
-                        Foreground = Brushes.White,
-                        FontSize = 10,
-                        FontWeight = FontWeights.Bold,
-                        HorizontalAlignment = HorizontalAlignment.Center,
-                        VerticalAlignment = VerticalAlignment.Center
-                    };
-
-                    removeButton.Content = removeIcon;
 
                     // Add click handler for remove button
                     int capturedIndex = screenshotNumber - 1;
@@ -5750,13 +5791,6 @@ namespace StealthAssistWPF
                         RemoveThumbnail(thumbnailBorder, capturedIndex);
                     };
 
-                    // Hover effects for remove button
-                    removeButton.MouseEnter += (s, e) => {
-                        removeButton.Background = new SolidColorBrush(Color.FromArgb(255, 239, 68, 68)); // Full red
-                    };
-                    removeButton.MouseLeave += (s, e) => {
-                        removeButton.Background = new SolidColorBrush(Color.FromArgb(200, 239, 68, 68)); // Semi-transparent red
-                    };
 
                     overlayGrid.Children.Add(removeButton);
                     thumbnailBorder.Child = overlayGrid;

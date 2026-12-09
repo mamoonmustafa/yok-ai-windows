@@ -2,6 +2,19 @@
 
 ## 1.0.0 (first public release, not yet published)
 
+- New look: a cleaner dark design with one accent color, rounded cards and proper icons instead of emoji.
+  - The feature buttons at the top now have names (Transcript, Prompts, Memory, Auto-send, Keyboard, Click-through) and turn purple while on.
+  - A gear button in the title bar opens Settings. Settings is now a short "Connect your AI" page with the optional speech keys in their own section.
+  - A green **Hidden** badge shows that Yok-AI is hidden from capture (amber **Visible** with `--screenshot-mode`; amber **Black box** on Windows 10 before version 2004, where screen shares show a black rectangle instead; red **Not hidden** if Windows refuses to hide it). The badge is updated every time Yok-AI re-applies the hiding, not only at start. Click-through shows a clear banner while it's on.
+  - The chat starts with a short welcome card with the three shortcuts you need. Notes from Yok-AI are quiet grey cards; answers have **Reply** and **Focus** buttons under them.
+  - The message box shows a hint while empty and grows with what you type; the screenshot and send buttons sit next to it.
+  - Turning transcription on: click the switch, or anywhere on the "Transcript is off" area.
+- Fixed: showing Yok-AI again with `Ctrl+Alt+Y` reset the window to 500×650; it now comes back at the size you had.
+- Fixed: after leaving focus mode, a pinned question could end up on the left side like an answer.
+- Fixed: clicking the transcript switch again while transcription was still starting started a second audio capture and recording.
+- Fixed: when transcription couldn't start (for example no English Windows speech pack), the switch still turned on as if it were listening. It now stays off and the reason is shown in the chat.
+- Fixed: with the Prompts or Shortcuts panel open, the message box could be pushed off the bottom of the window.
+
 - Bring your own AI: your own Claude Code (found automatically), Claude API, OpenAI, Groq, OpenRouter, Ollama or any OpenAI-compatible server.
 - Sign in to Claude from inside Yok-AI: when Claude Code isn't signed in or its sign-in expired, a **Sign in to Claude** button (in the chat and in Settings) opens your browser, and Yok-AI notices when you're done. No terminal needed. Settings also shows whether Claude Code is signed in.
 - Free, offline live transcription with the Windows speech recognizer; Azure Speech optional with your own key.

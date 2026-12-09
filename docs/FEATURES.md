@@ -18,7 +18,7 @@ New to Yok-AI? Set it up first with the [Setup Guide](SETUP-GUIDE.md), then come
   - [5. A mouse pointer that gives nothing away](#5-a-mouse-pointer-that-gives-nothing-away)
   - [6. Click-through mode (Ctrl+Alt+T)](#6-click-through-mode-ctrlaltt)
   - [7. Keystroke protection (Ctrl+Alt+K)](#7-keystroke-protection-ctrlaltk)
-  - [8. On-screen keyboard (⌨)](#8-on-screen-keyboard-)
+  - [8. On-screen keyboard](#8-on-screen-keyboard)
   - [9. Emergency exit (Ctrl+Alt+X)](#9-emergency-exit-ctrlaltx)
   - [10. Only one copy at a time](#10-only-one-copy-at-a-time)
   - [11. Screenshot mode (--screenshot-mode)](#11-screenshot-mode---screenshot-mode)
@@ -26,18 +26,18 @@ New to Yok-AI? Set it up first with the [Setup Guide](SETUP-GUIDE.md), then come
   - [12. Bring your own AI](#12-bring-your-own-ai)
   - [13. Chat with formatted answers](#13-chat-with-formatted-answers)
   - [14. Screenshot questions (Ctrl+Alt+C)](#14-screenshot-questions-ctrlaltc)
-  - [15. Reply to a specific answer (↩)](#15-reply-to-a-specific-answer-)
-  - [16. Pin an answer / focus mode (📌)](#16-pin-an-answer--focus-mode-)
-  - [17. Chat memory (🧠)](#17-chat-memory-)
+  - [15. Reply to a specific answer](#15-reply-to-a-specific-answer)
+  - [16. Pin an answer / focus mode](#16-pin-an-answer--focus-mode)
+  - [17. Chat memory](#17-chat-memory)
 - **Part C: Live meeting transcription**
   - [18. Live transcription](#18-live-transcription)
   - [19. AI notes](#19-ai-notes)
   - [20. Ask the AI about any part of the transcript](#20-ask-the-ai-about-any-part-of-the-transcript)
   - [21. Meeting recording](#21-meeting-recording)
-  - [22. Export the session (⬇)](#22-export-the-session-)
-  - [23. Show / hide the transcript block (📝)](#23-show--hide-the-transcript-block-)
+  - [22. Export the session](#22-export-the-session)
+  - [23. Show / hide the transcript block](#23-show--hide-the-transcript-block)
 - **Part D: Meeting context**
-  - [24. Default prompts (📋)](#24-default-prompts-)
+  - [24. Default prompts](#24-default-prompts)
 - **Part E: Settings and privacy**
   - [25. Settings screen](#25-settings-screen)
   - [26. Your data stays on your PC](#26-your-data-stays-on-your-pc)
@@ -56,16 +56,26 @@ New to Yok-AI? Set it up first with the [Setup Guide](SETUP-GUIDE.md), then come
 
 ### The buttons at the top of the window
 
+In the title bar:
+
 | Button | What it does | Section |
 |---|---|---|
-| 🖱 | Turn click-through on | [6](#6-click-through-mode-ctrlaltt) |
-| ⌨ | Show / hide the on-screen keyboard | [8](#8-on-screen-keyboard-) |
-| ⚡ | Auto-send screenshots on / off | [14](#14-screenshot-questions-ctrlaltc) |
-| 📝 | Show / hide the transcript block | [23](#23-show--hide-the-transcript-block-) |
-| 📋 | Meeting context (default prompts) | [24](#24-default-prompts-) |
-| 🧠 | Chat memory on / off | [17](#17-chat-memory-) |
-| ? | List of keyboard shortcuts | [Shortcuts](#all-keyboard-shortcuts) |
-| − / × | Minimize / close | |
+| Keyboard icon | List of keyboard shortcuts | [Shortcuts](#all-keyboard-shortcuts) |
+| Gear | Settings: AI provider, keys, speech | [25](#25-settings-screen) |
+| − / × | Hide (`Ctrl+Alt+Y` brings it back) / close | |
+
+Under the title bar, a row of labelled buttons. Each one turns purple while its feature is on:
+
+| Button | What it does | Section |
+|---|---|---|
+| **Transcript** | Show / hide the transcript block | [23](#23-show--hide-the-transcript-block) |
+| **Prompts** | Meeting context (default prompts) | [24](#24-default-prompts) |
+| **Memory** | Chat memory on / off | [17](#17-chat-memory) |
+| **Auto-send** | Auto-send screenshots on / off | [14](#14-screenshot-questions-ctrlaltc) |
+| **Keyboard** | Show / hide the on-screen keyboard | [8](#8-on-screen-keyboard) |
+| **Click-through** | Turn click-through on | [6](#6-click-through-mode-ctrlaltt) |
+
+The green **Hidden** badge next to the name means Yok-AI is hidden from screen sharing and recordings. It says **Visible** (amber) when started with `--screenshot-mode`, **Black box** (amber) on Windows 10 before version 2004, where screen shares show a black rectangle where Yok-AI is, and **Not hidden** (red) if Windows refused to hide it: then Yok-AI shows up in screen shares.
 
 At the bottom: the **Opacity** slider on the left ([4](#4-opacity-slider)) and the AI name on the right (click it to open Settings, [25](#25-settings-screen)).
 
@@ -177,12 +187,12 @@ The mouse goes **straight through** Yok-AI to the window behind it:
 - A yellow badge **"Click-through · Ctrl+Alt+T to use"** appears at the top.
 
 **How to use it**
-1. Turn it on with `Ctrl+Alt+T`, or click the **🖱** button at the top.
+1. Turn it on with `Ctrl+Alt+T`, or click **Click-through** at the top.
 2. Work in the app behind as normal.
 3. When you want to type or click in Yok-AI, press `Ctrl+Alt+T` again. Click-through turns off, Yok-AI comes to the front and the cursor is already in the message box.
 
 **Good to know**
-- While click-through is on you **can't click** Yok-AI's buttons, including 🖱 itself, and you can't put the cursor in its message box. Use `Ctrl+Alt+T` to turn it off.
+- While click-through is on you **can't click** Yok-AI's buttons, including the Click-through button itself, and you can't put the cursor in its message box. Use `Ctrl+Alt+T` to turn it off.
 - `Ctrl+Alt+T` always works to turn click-through off, even if another app already uses that shortcut.
 - Yok-AI always starts with click-through off, so you never get stuck.
 - Tip for screen shares: keep click-through on while you're reading answers; turn it off only to click.
@@ -209,9 +219,9 @@ Windows passes every key press along a line of programs that are "listening" to 
 - Tools that read the keyboard directly (not by listening in the line), or that run as drivers.
 - The Settings screen's API key box isn't covered.
 
-For real protection of passwords and secrets, use the [on-screen keyboard](#8-on-screen-keyboard-) instead.
+For real protection of passwords and secrets, use the [on-screen keyboard](#8-on-screen-keyboard) instead.
 
-## 8. On-screen keyboard (⌨)
+## 8. On-screen keyboard
 
 **Why it was needed**
 [Keystroke protection](#7-keystroke-protection-ctrlaltk) can't stop every keylogger. Any program that reads the keyboard, no matter when it started or how it works, sees a key the moment you press it. The only way to be completely safe is to **not press real keys at all** for sensitive text.
@@ -220,11 +230,11 @@ For real protection of passwords and secrets, use the [on-screen keyboard](#8-on
 Shows a keyboard inside Yok-AI that you click with the **mouse**. Each click puts the character straight into the message box. No real key is pressed, so there is nothing for any keylogger to record, whether it started before or after Yok-AI, or reads the keyboard directly.
 
 **How to use it**
-1. Click **⌨** at the top. The keyboard opens under the message box and the button turns blue.
+1. Click **Keyboard** at the top. The keyboard opens under the message box and the button turns purple.
 2. Click keys to type.
 3. **Shift** works for the next key only (for a capital letter or a symbol like `@`), then turns itself off. While Shift is on, every key shows what it will type (`2` becomes `@`).
 4. **Space**, **Back** (delete the last character) and **Enter** (send) are on the bottom row.
-5. Click ⌨ again to hide it. Yok-AI remembers whether it was open.
+5. Click **Keyboard** again to hide it. Yok-AI remembers whether it was open.
 
 **Good to know**
 - Use it for **passwords, keys and anything secret**. Text typed on the real keyboard can still be seen by keyloggers.
@@ -302,7 +312,7 @@ Sends your questions (and screenshots) to the AI you choose, and shows its answe
 | **Custom** | Any OpenAI-compatible server (LM Studio, vLLM...) and its address |
 
 **How to use it**
-Open Settings (click the AI name at the bottom right), pick a provider, add a key if needed, and click **SAVE**. Full steps: [Setup Guide, Part 4](SETUP-GUIDE.md#part-4-connect-yok-ai-to-claude-code).
+Open Settings (the gear at the top, or the AI name at the bottom right), pick a provider, add a key if needed, and click **Save and start**. Full steps: [Setup Guide, Part 4](SETUP-GUIDE.md#part-4-connect-yok-ai-to-claude-code).
 
 **Good to know**
 - With Claude Code, screenshots are written to a temporary folder for the request and deleted right after.
@@ -331,18 +341,18 @@ Often the question is *on your screen*: a slide, a code snippet, an error, a for
 Takes a picture of your screen (Yok-AI hides itself for that moment, so it isn't in the picture) and attaches it to your next question. You can attach **up to 3 screenshots** and send them together. Small thumbnails show what's attached.
 
 **How to use it**
-1. Press `Ctrl+Alt+C` (or click 📷).
+1. Press `Ctrl+Alt+C` (or click the camera button next to the message box).
 2. Press it again for a second or third screenshot if you need them.
 3. Type your question, for example *"What's the answer to this?"*, and press **Enter**.
 4. To remove a screenshot before sending, use the × on its thumbnail, or the large × to clear all.
 
-**Auto-send (⚡)**
-Click ⚡ at the top to turn auto-send on (it turns blue). Then every screenshot goes to the AI as soon as you take it, no Send needed. Anything you typed in the message box beforehand is sent with it, so you can type *"What's the answer?"* first and then press `Ctrl+Alt+C`. With nothing typed, your saved screenshot prompt (📋) is used, or a built-in "answer what's on the screen" instruction. Auto-send is **off by default** and your choice is remembered between runs.
+**Auto-send**
+Click **Auto-send** at the top to turn it on (it turns purple). Then every screenshot goes to the AI as soon as you take it, no Send needed. Anything you typed in the message box beforehand is sent with it, so you can type *"What's the answer?"* first and then press `Ctrl+Alt+C`. With nothing typed, your saved screenshot prompt (**Prompts**) is used, or a built-in "answer what's on the screen" instruction. Auto-send is **off by default** and your choice is remembered between runs.
 
 **Good to know**
 After 3 screenshots, Yok-AI asks you to send or clear them before taking more.
 
-## 15. Reply to a specific answer (↩)
+## 15. Reply to a specific answer
 
 **Why it was needed**
 In a long chat, a follow-up like "explain more" is ambiguous: more about *which* answer?
@@ -351,11 +361,11 @@ In a long chat, a follow-up like "explain more" is ambiguous: more about *which*
 Ties your next question to one particular answer, so the AI knows exactly what you're following up on. A bar above the message box shows *"Replying to: ..."*.
 
 **How to use it**
-1. Hover over an answer and click **↩**.
+1. Click **Reply** under an answer.
 2. Type your follow-up and send.
 3. To cancel, click × on the "Replying to" bar.
 
-## 16. Pin an answer / focus mode (📌)
+## 16. Pin an answer / focus mode
 
 **Why it was needed**
 When one answer matters (for example the plan for the rest of the meeting), you don't want it to scroll away as new messages arrive.
@@ -364,20 +374,20 @@ When one answer matters (for example the plan for the rest of the meeting), you 
 Focus mode shows just that answer and its follow-ups, hiding the rest of the chat.
 
 **How to use it**
-1. Hover over an answer and click **📌**.
-2. Click 📌 again, or press **Esc**, to see the full chat again.
+1. Click **Focus** under an answer.
+2. Click **Focus** again, or press **Esc**, to see the full chat again.
 
-## 17. Chat memory (🧠)
+## 17. Chat memory
 
 **Why it was needed**
 Sometimes you want a conversation ("now make it shorter"), and sometimes every question should start fresh so earlier topics don't confuse the answer.
 
 **What it does**
-- **On** (🧠 is blue): the AI gets the earlier conversation with each question, so it remembers context.
+- **On** (**Memory** is purple): the AI gets the earlier conversation with each question, so it remembers context.
 - **Off** (default): each question is answered on its own.
 
 **How to use it**
-Click **🧠** at the top to switch. Hover over it to see whether it's on or off.
+Click **Memory** at the top to switch. Hover over it to see whether it's on or off.
 
 ---
 
@@ -419,7 +429,7 @@ Reading a full transcript during a call is too slow. You need the important part
 About every 3 seconds, when there are new sentences, Yok-AI sends them to your AI and shows short notes in the chat: **key points**, **open questions** and **suggested actions**.
 
 **How to use it**
-It runs automatically while transcription is on. Use [Meeting context](#24-default-prompts-) to tell the AI what kind of notes you want.
+It runs automatically while transcription is on. Use [Meeting context](#24-default-prompts) to tell the AI what kind of notes you want.
 
 ## 20. Ask the AI about any part of the transcript
 
@@ -427,7 +437,7 @@ It runs automatically while transcription is on. Use [Meeting context](#24-defau
 Sometimes one sentence matters: a question you were asked, a number, a requirement. You want help with *that*, right now.
 
 **What it does**
-Sends the part of the transcript you choose to the AI, using your "selected text" instruction from [Meeting context](#24-default-prompts-).
+Sends the part of the transcript you choose to the AI, using your "selected text" instruction from [Meeting context](#24-default-prompts).
 
 **How to use it**
 - **Select** some text in the transcript with the mouse; Yok-AI sends it after a short pause.
@@ -444,7 +454,7 @@ While transcription is on, Yok-AI also saves the meeting audio as a WAV file on 
 **How to use it**
 It happens automatically. To find the files, press **Win+R**, paste `%LOCALAPPDATA%\YokAI\Recordings` and press **Enter**.
 
-## 22. Export the session (⬇)
+## 22. Export the session
 
 **Why it was needed**
 After the meeting you may want to keep the transcript and the AI's answers, to write a summary, send notes or look back later.
@@ -453,9 +463,9 @@ After the meeting you may want to keep the transcript and the AI's answers, to w
 Saves the session (transcript, chat and statistics) to a text file wherever you choose.
 
 **How to use it**
-Click **⬇** in the transcription block, choose a folder and a name, and click **Save**.
+Click the download button (↓) in the transcript block, choose a folder and a name, and click **Save**.
 
-## 23. Show / hide the transcript block (📝)
+## 23. Show / hide the transcript block
 
 **Why it was needed**
 The transcript block takes up a lot of the window. When you only need the chat, it's in the way.
@@ -464,13 +474,13 @@ The transcript block takes up a lot of the window. When you only need the chat, 
 Hides or shows the whole Live Meeting Transcription block, giving the chat more room. If transcription is running, it **keeps running** in the background while hidden, including recording and AI notes. Yok-AI remembers your choice.
 
 **How to use it**
-Click **📝** at the top. It's blue while the block is shown, grey while hidden.
+Click **Transcript** at the top. It's purple while the block is shown, grey while hidden.
 
 ---
 
 # Part D: Meeting context
 
-## 24. Default prompts (📋)
+## 24. Default prompts
 
 **Why it was needed**
 The same question needs different answers in different meetings. "What should I say?" means something else in a job interview than in a sales call. Without context the AI has to guess.
@@ -487,13 +497,13 @@ Lets you set three standing instructions that are added automatically:
 Example: *"I am interviewing for a backend developer role. Suggest short, confident answers and follow-up questions I can ask."*
 
 **How to use it**
-1. Click **📋** at the top.
+1. Click **Prompts** at the top.
 2. Fill in the instructions you want.
-3. Click **Save Settings**. A **"Context Active"** badge appears at the top.
+3. Click **Save prompts**. A **"Custom prompts"** badge appears at the top.
 
 **Good to know**
-- Yok-AI **remembers** your instructions: they're saved (encrypted, on your PC only) and used every time it starts, and the **"Context Active"** badge shows when your own instructions are in use.
-- To change them for a different kind of meeting, open 📋 again, edit, and click **Save Settings**.
+- Yok-AI **remembers** your instructions: they're saved (encrypted, on your PC only) and used every time it starts, and the **"Custom prompts"** badge shows when your own instructions are in use.
+- To change them for a different kind of meeting, open **Prompts** again, edit, and click **Save prompts**.
 - If you leave the transcript or selected-text instruction empty, Yok-AI uses its built-in instruction, so the AI always knows what to do.
 - Emergency exit (`Ctrl+Alt+X`) deletes them along with your other settings.
 
@@ -515,7 +525,7 @@ Lets you choose:
 - **Azure Speech key and region** (optional; empty means free Windows speech).
 
 **How to use it**
-It opens by itself on first start. Later, click the **AI name** at the bottom right of the window. Change what you need and click **SAVE**.
+It opens by itself on first start. Later, click the gear at the top, or the **AI name** at the bottom right of the window. Change what you need and click **Save and start**.
 
 ## 26. Your data stays on your PC
 
