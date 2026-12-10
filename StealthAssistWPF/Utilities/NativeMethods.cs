@@ -36,8 +36,12 @@ namespace StealthAssistWPF.Utilities
         [DllImport("user32.dll")]
         public static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
 
-        [DllImport("user32.dll", SetLastError = true)]
-        public static extern bool SetLayeredWindowAttributes(IntPtr hwnd, uint crKey, byte bAlpha, uint dwFlags);
+        // Screen size in physical pixels (Yok-AI is DPI-aware through WPF, so these aren't scaled)
+        public const int SM_CXSCREEN = 0;
+        public const int SM_CYSCREEN = 1;
+
+        [DllImport("user32.dll")]
+        public static extern int GetSystemMetrics(int nIndex);
 
         [DllImport("user32.dll", EntryPoint = "SetWindowDisplayAffinity", SetLastError = true)]
         private static extern bool SetWindowDisplayAffinityNative(IntPtr hWnd, uint dwAffinity);
@@ -121,55 +125,6 @@ namespace StealthAssistWPF.Utilities
         public const int DWMWA_EXCLUDED_FROM_PEEK = 12;
         public const int DWM_CLOAKED_APP = 0x00000001;
 
-
-        public static void EnhanceStealthForRelease(IntPtr windowHandle)
-        {
-            try
-            {
-                // Apply all available stealth techniques
-                if (windowHandle != IntPtr.Zero)
-                {
-                    // 1. Make window layered and hide from taskbar
-                    int exStyle = GetWindowLong(windowHandle, GWL_EXSTYLE);
-                    exStyle |= WS_EX_LAYERED | WS_EX_TOOLWINDOW;
-                    SetWindowLong(windowHandle, GWL_EXSTYLE, exStyle);
-
-                    // 2. Apply transparency using SetLayeredWindowAttributes 
-                    // (instead of AllowsTransparency which conflicts with WDA_EXCLUDEFROMCAPTURE)
-                    SetLayeredWindowAttributes(windowHandle, 0, 245, LWA_ALPHA);
-
-                    // 3. Try to exclude from capture first (Windows 10 v2004+)
-                    bool result = SetWindowDisplayAffinity(windowHandle, WDA_EXCLUDEFROMCAPTURE);
-
-                    // 4. If that fails, fall back to WDA_MONITOR (black box in capture)
-                    if (!result)
-                    {
-                        SetWindowDisplayAffinity(windowHandle, WDA_MONITOR);
-                    }
-
-                    // 5. Add DWM cloaking (Windows 10+)
-                    // This helps with more modern screen sharing tech
-                    int cloakValue = DWM_CLOAKED_APP;
-                    DwmSetWindowAttribute(windowHandle, DWMWA_CLOAK, ref cloakValue, sizeof(int));
-
-                    // 6. Exclude from Windows Peek
-                    int excludeFromPeek = 1;
-                    DwmSetWindowAttribute(windowHandle, DWMWA_EXCLUDED_FROM_PEEK, ref excludeFromPeek, sizeof(int));
-
-                    // 7. Set topmost but don't activate
-                    SetWindowPos(
-                        windowHandle,
-                        (IntPtr)HWND_TOPMOST,
-                        0, 0, 0, 0,
-                        SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE
-                    );
-                }
-            }
-            catch
-            {
-                // Silent fail
-            }
-        }
 
         // For detecting window enumeration
         [DllImport("user32.dll")]
@@ -282,9 +237,6 @@ namespace StealthAssistWPF.Utilities
 
 
 
-        // For window transparency
-        [DllImport("user32.dll")]
-        public static extern bool SetLayeredWindowAttributes(IntPtr hwnd, int crKey, byte bAlpha, uint dwFlags);
 
 
         // Hotkey registration

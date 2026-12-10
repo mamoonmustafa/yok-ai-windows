@@ -80,6 +80,8 @@ namespace StealthAssistWPF
     {
         public string Type { get; set; } // "h1", "h2", "h3", "paragraph", "code", "list", "numbered-list"
         public string Content { get; set; }
+        /// <summary>For "numbered-list": the item's own number, as written in the answer.</summary>
+        public string Number { get; set; }
     }
 
     public class ReplyContext
@@ -150,7 +152,6 @@ namespace StealthAssistWPF
 
         private bool isTranscriptionUIEnabled = false;
 
-        private bool isWindows11OrHigher = false;
         // Add this field
         private int remainingCredits = 0;
 
@@ -207,11 +208,6 @@ namespace StealthAssistWPF
         // Hybrid recording system fields
         private WaveFileWriter localRecordingWriter;
         private string currentRecordingPath;
-        private CircularBuffer<byte> audioCircularBuffer;
-        private const int CIRCULAR_BUFFER_SECONDS = 600; // 10 minutes
-        private const int SAMPLE_RATE = 16000;
-        private const int BYTES_PER_SECOND = SAMPLE_RATE * 2; // 16-bit audio
-        private readonly object bufferLock = new object();
 
         // Enhanced VAD with context
         private Queue<AudioChunk> recentAudioChunks = new Queue<AudioChunk>();
@@ -237,6 +233,11 @@ namespace StealthAssistWPF
         private bool isInSilencePeriod = false;
         private DateTime silenceStartTime = DateTime.MinValue;
         private StringBuilder currentOtherSpeakerBuffer = new StringBuilder();
+        // currentOtherSpeakerBuffer and the speaker flags are written on the UI thread (recognized text)
+        // and on the audio capture thread (silence detection), so both sides take this lock.
+        private readonly object speakerLock = new object();
+        // 1 while a meeting-insight request is running, so the 3-second timer doesn't start another one
+        private int insightRequestRunning = 0;
         private const int SILENCE_THRESHOLD_MS = 2500; // 2.5 seconds indicates user is speaking
         private const double SILENCE_AUDIO_THRESHOLD = 0.005; // Very low audio level = silence
         private DateTime lastOtherSpeakerActivity = DateTime.MinValue;
@@ -273,12 +274,6 @@ namespace StealthAssistWPF
         private static readonly string AppDataPath = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "YokAI");
-        // Add these to your existing native methods
-        [DllImport("user32.dll")]
-        private static extern bool SetLayeredWindowAttributes(IntPtr hwnd, uint crKey, byte bAlpha, uint dwFlags);
-
-        private const uint LWA_ALPHA = 0x2;
-        private const uint LWA_COLORKEY = 0x1;
         #endregion
 
         public MainWindow()
@@ -299,8 +294,6 @@ namespace StealthAssistWPF
             this.SourceInitialized += MainWindow_SourceInitialized;
 
             InitializeAntiDetection();
-            Version osVersion = Environment.OSVersion.Version;
-            isWindows11OrHigher = (osVersion.Major > 10 || (osVersion.Major == 10 && osVersion.Build >= 22000));
 
             // Set initial UI states
             ShortcutsPanel.Visibility = Visibility.Collapsed;
@@ -909,10 +902,7 @@ namespace StealthAssistWPF
                 ShortcutsPanel.Visibility = Visibility.Collapsed;
 
             // Toggle context panel
-            MeetingContextPanel.Visibility =
-                MeetingContextPanel.Visibility == Visibility.Visible
-                ? Visibility.Collapsed
-                : Visibility.Visible;
+            SetPromptsPanelOpen(MeetingContextPanel.Visibility != Visibility.Visible);
 
             // If showing the panel, populate text boxes with current default prompts
             if (MeetingContextPanel.Visibility == Visibility.Visible)
@@ -930,7 +920,14 @@ namespace StealthAssistWPF
         // Cancel and close the panel
         private void CancelContextButton_Click(object sender, RoutedEventArgs e)
         {
-            MeetingContextPanel.Visibility = Visibility.Collapsed;
+            SetPromptsPanelOpen(false);
+        }
+
+        /// <summary>Shows or hides the Prompts panel, and colors the Prompts button purple while it's open, like the other buttons.</summary>
+        private void SetPromptsPanelOpen(bool open)
+        {
+            MeetingContextPanel.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+            ContextButton.Foreground = (SolidColorBrush)FindResource(open ? "AccentBlueBrush" : "TextSecondaryBrush");
         }
 
         private void SaveContextButton_Click(object sender, RoutedEventArgs e)
@@ -951,7 +948,7 @@ namespace StealthAssistWPF
                 : "Default prompts are set for now, but could not be saved to disk, so they'll reset when Yok-AI restarts.");
 
             // Close the panel
-            MeetingContextPanel.Visibility = Visibility.Collapsed;
+            SetPromptsPanelOpen(false);
         }
 
         /// <summary>
@@ -983,8 +980,13 @@ namespace StealthAssistWPF
             await CaptureScreenWithThumbnail();
         }
 
+        // True while a screenshot is being taken. A second Ctrl+Alt+C in that time saved the already
+        // shrunk 1x1 size as "the size to restore", which left Yok-AI as an invisible 1x1 window.
+        private bool isTakingScreenshot = false;
+
         private async Task CaptureScreenWithThumbnail()
         {
+            if (isTakingScreenshot) return;
             try
             {
                 // Check if we've reached the maximum number for this capture session
@@ -1005,36 +1007,35 @@ namespace StealthAssistWPF
 
                 string base64Image;
 
-                if (isWindows11OrHigher)
+                // Shrink Yok-AI out of the way for a moment instead of hiding it: hiding and showing the
+                // window again would take the keyboard focus away from the app the user is in.
+                // (This was meant for Windows 10 only, but the Windows 11 check never worked: without an
+                // OS manifest, Environment.OSVersion reports Windows 8 even on Windows 11.)
+                double currentWidth = this.Width;
+                double currentHeight = this.Height;
+                double currentOpacity = MainBorder.Opacity;
+                Effect currentEffect = MainBorder.Effect;
+
+                // Only while the window is shrunk: an auto-send question afterwards may take minutes,
+                // and screenshots must still work meanwhile.
+                isTakingScreenshot = true;
+                this.Width = 1;
+                this.Height = 1;
+                MainBorder.Opacity = 0.01;
+                MainBorder.Effect = new BlurEffect { Radius = 1 };
+
+                try
                 {
-                    // Windows 11 method - Hide window completely
-                    this.Hide();
                     await Task.Delay(300);
                     base64Image = CaptureScreenToBase64();
-                    this.Show();
-                    // Reapply the display affinity just to be safe
-                    ApplyCaptureHiding();
                 }
-                else
+                finally
                 {
-                    // Windows 10 method - Use minimize technique
-                    double currentWidth = this.Width;
-                    double currentHeight = this.Height;
-                    double currentOpacity = MainBorder.Opacity;
-                    Effect currentEffect = MainBorder.Effect;
-
-                    this.Width = 1;
-                    this.Height = 1;
-                    MainBorder.Opacity = 0.01;
-                    MainBorder.Effect = new BlurEffect { Radius = 1 };
-
-                    await Task.Delay(300);
-                    base64Image = CaptureScreenToBase64();
-
                     this.Width = currentWidth;
                     this.Height = currentHeight;
                     MainBorder.Opacity = currentOpacity;
                     MainBorder.Effect = currentEffect;
+                    isTakingScreenshot = false;
                 }
 
                 if (!string.IsNullOrEmpty(base64Image))
@@ -1065,7 +1066,6 @@ namespace StealthAssistWPF
             catch (Exception ex)
             {
                 AddMessage("Yok-AI", $"Error capturing screen: {ex.Message}");
-                this.Show(); // Ensure window is visible in case of error
             }
         }
 
@@ -1393,13 +1393,6 @@ namespace StealthAssistWPF
         {
             try
             {
-                // Initialize local recording
-                InitializeLocalRecording();
-
-                // Initialize circular buffer for 10 minutes of audio
-                int bufferSize = CIRCULAR_BUFFER_SECONDS * BYTES_PER_SECOND;
-                audioCircularBuffer = new CircularBuffer<byte>(bufferSize);
-
                 if (aiSettings.UseAzureSpeech)
                 {
                     var config = SpeechConfig.FromSubscription(aiSettings.AzureSpeechKey, aiSettings.AzureSpeechRegion);
@@ -1423,15 +1416,15 @@ namespace StealthAssistWPF
                     windowsSpeech = new WindowsSpeech();
                     windowsSpeech.Partial += text => Dispatcher.InvokeAsync(() => UpdatePartialTranscription(text));
                     windowsSpeech.Final += text => Dispatcher.InvokeAsync(() => HandleFinalText(text));
-                    windowsSpeech.Error += msg => Dispatcher.InvokeAsync(() => AddMessage("Yok-AI", "Windows speech error: " + msg));
+                    windowsSpeech.Error += msg => Dispatcher.InvokeAsync(() => StopTranscriptionAfterError("Windows speech error: " + msg));
 
                     string problem = windowsSpeech.Start("en-US");
                     if (problem != null)
                     {
+                        // Nothing was recorded or started yet, so there is nothing to clean up or report
                         windowsSpeech.Dispose();
                         windowsSpeech = null;
                         AddMessage("Yok-AI", problem);
-                        CleanupHybridSystem();
                         return;
                     }
                     AddMessage("Yok-AI", "Using free offline Windows speech (" + windowsSpeech.RecognizerName + "). For better accuracy, add your own Azure Speech key in Settings.");
@@ -1439,8 +1432,18 @@ namespace StealthAssistWPF
                     TranscriptionStatusText.Text = "Listening";
                 }
 
+                // Only now that speech recognition really started: begin the local recording (otherwise a
+                // failed start left an empty meeting_*.wav and said "Full recording saved")
+                InitializeLocalRecording();
+                ResetResampler();
+
                 // Start hybrid audio processing
                 StartHybridAudioProcessing();
+
+                // Fill the gaps when Windows sends no system audio (nothing playing)
+                lastAudioTicks = DateTime.UtcNow.Ticks;
+                silenceFeedTimer?.Dispose();
+                silenceFeedTimer = new Timer(FeedSilenceDuringGaps, null, 100, 100);
 
                 // Initialize sentence analysis timer
                 InitializeSentenceAnalysis();
@@ -1565,11 +1568,21 @@ namespace StealthAssistWPF
                     sentenceAnalysisTimer = null;
                 }
 
+                // Stop feeding silence, and wait for an audio chunk being handled right now
+                if (silenceFeedTimer != null)
+                {
+                    silenceFeedTimer.Dispose();
+                    silenceFeedTimer = null;
+                }
+
                 // Close local recording
                 if (localRecordingWriter != null)
                 {
-                    localRecordingWriter.Dispose();
-                    localRecordingWriter = null;
+                    lock (audioProcessLock)
+                    {
+                        localRecordingWriter.Dispose();
+                        localRecordingWriter = null;
+                    }
 
                     if (!string.IsNullOrEmpty(currentRecordingPath))
                     {
@@ -1584,13 +1597,11 @@ namespace StealthAssistWPF
                     recentSentences.Clear();
                 }
 
-                lock (bufferLock)
-                {
-                    audioCircularBuffer?.Clear();
-                }
-
                 recentAudioChunks.Clear();
                 pendingStreamBuffer.Clear();
+
+                // Next session starts with a fresh resampler (no audio left over from this one)
+                ResetResampler();
 
                 // Reset counters
                 processedChunksCount = 0;
@@ -1618,12 +1629,15 @@ namespace StealthAssistWPF
                 }
 
                 recentAudioSegments.Clear();
-                isInSilencePeriod = false;
-                isCapturingOtherSpeaker = false;
-                currentOtherSpeakerBuffer.Clear();
+                lock (speakerLock)
+                {
+                    isInSilencePeriod = false;
+                    isCapturingOtherSpeaker = false;
+                    currentOtherSpeakerBuffer.Clear();
+                    silenceStartTime = DateTime.MinValue;
+                    lastOtherSpeakerActivity = DateTime.MinValue;
+                }
                 consecutiveSilenceChunks = 0;
-                silenceStartTime = DateTime.MinValue;
-                lastOtherSpeakerActivity = DateTime.MinValue;
 
                 AddMessage("Debug", "Speaker detection cleanup completed");
 
@@ -1695,29 +1709,19 @@ namespace StealthAssistWPF
             {
                 if (!isRealtimeTranscriptionActive) return;
 
-                // Step 1: Always save to local recording (full fidelity backup)
-                SaveToLocalRecording(e.Buffer, e.BytesRecorded);
+                // NAudio raises this on every wake-up, also with no audio at all while nothing is playing.
+                // Those empty calls must not count as "audio arrived", or the gaps are never filled.
+                if (e.BytesRecorded <= 0) return;
 
-                // Step 2: Add to circular buffer (10-minute rolling backup)
-                AddToCircularBuffer(e.Buffer, e.BytesRecorded);
-
-                // Step 3: Process for smart streaming
-                ProcessAudioForSmartStreaming(e.Buffer, e.BytesRecorded);
-
-                // Free Windows speech costs nothing, so it gets all audio (it needs the pauses to end phrases).
-                var ws = windowsSpeech;
-                if (ws != null)
+                lock (audioProcessLock)
                 {
-                    ws.Write(ConvertAudioFormat(e.Buffer, e.BytesRecorded, audioCapture.WaveFormat));
-                }
+                    // Convert once to 16 kHz mono 16-bit, with the one resampler of this session, and
+                    // share the result: recording, Windows speech and Azure all use the same audio.
+                    byte[] pcm16k = ConvertTo16kMono(e.Buffer, e.BytesRecorded, audioCapture.WaveFormat);
+                    float rmsLevel = CalculateRMSLevel(e.Buffer, e.BytesRecorded, audioCapture.WaveFormat);
+                    lastAudioTicks = DateTime.UtcNow.Ticks;
 
-                // Update performance counters
-                processedChunksCount++;
-
-                // Update streaming status periodically
-                if (processedChunksCount % 50 == 0) // Every ~1 second
-                {
-                    UpdatePerformanceStatus();
+                    ProcessConvertedAudio(pcm16k, rmsLevel);
                 }
             }
             catch (Exception ex)
@@ -1726,14 +1730,89 @@ namespace StealthAssistWPF
             }
         }
 
-        private void SaveToLocalRecording(byte[] buffer, int bytesRecorded)
+        // Taken by the capture thread, the silence timer and the recording cleanup, so they never
+        // work on the recording and the speech queues at the same time.
+        private readonly object audioProcessLock = new object();
+
+        // When the last real audio arrived (UTC ticks), or up to when silence was fed in for a gap
+        private long lastAudioTicks;
+        private Timer silenceFeedTimer;
+        private const int SilenceChunkMs = 10; // the same size as WASAPI's own packets
+        private const int SilenceFeedMaxChunks = 100; // at most 1 second per tick
+
+        // pcm16k: one piece of audio, already 16 kHz mono 16-bit; rmsLevel: its loudness (0 = silence)
+        private void ProcessConvertedAudio(byte[] pcm16k, float rmsLevel)
+        {
+            // Step 1: Always save to local recording (full fidelity backup)
+            SaveToLocalRecording(pcm16k);
+
+            // Step 2: Process for smart streaming
+            ProcessAudioForSmartStreaming(rmsLevel, pcm16k);
+
+            // Free Windows speech costs nothing, so it gets all audio (it needs the pauses to end phrases).
+            var ws = windowsSpeech;
+            if (ws != null)
+            {
+                ws.Write(pcm16k);
+            }
+
+            // Update performance counters
+            processedChunksCount++;
+
+            // Update streaming status periodically
+            if (processedChunksCount % 50 == 0) // Every ~1 second
+            {
+                UpdatePerformanceStatus();
+            }
+        }
+
+        /// <summary>
+        /// Runs every 100 ms. When nothing is playing, Windows sends no system audio at all, so speech
+        /// recognition never heard the pause after the last sentence and left it unfinished (grey) until
+        /// someone spoke again; the recording also skipped the quiet parts. During such a gap, feed in
+        /// silence for the time that passed, exactly as if Windows had sent it.
+        /// </summary>
+        private void FeedSilenceDuringGaps(object state)
+        {
+            try
+            {
+                if (!isRealtimeTranscriptionActive) return;
+
+                lock (audioProcessLock)
+                {
+                    if (!isRealtimeTranscriptionActive) return;
+
+                    long now = DateTime.UtcNow.Ticks;
+                    double gapMs = (now - lastAudioTicks) / (double)TimeSpan.TicksPerMillisecond;
+                    if (gapMs < 150) return; // real audio is arriving (a packet every ~10 ms)
+
+                    int chunks = (int)(gapMs / SilenceChunkMs);
+                    bool caughtUp = chunks <= SilenceFeedMaxChunks;
+                    if (!caughtUp) chunks = SilenceFeedMaxChunks;
+
+                    byte[] silence = new byte[SilenceChunkMs * 32]; // 16 kHz x 2 bytes = 32 bytes per ms
+                    for (int i = 0; i < chunks; i++)
+                        ProcessConvertedAudio(silence, 0f);
+
+                    // A long stall (sleep, debugger): don't keep catching up for ever
+                    lastAudioTicks = caughtUp
+                        ? lastAudioTicks + chunks * SilenceChunkMs * TimeSpan.TicksPerMillisecond
+                        : now;
+                }
+            }
+            catch (Exception ex)
+            {
+                AddMessage("Debug", $"Silence feed error: {ex.Message}");
+            }
+        }
+
+        // pcm16k: this buffer already converted to 16 kHz mono 16-bit (ConvertTo16kMono)
+        private void SaveToLocalRecording(byte[] convertedAudio)
         {
             try
             {
                 if (localRecordingWriter != null)
                 {
-                    // Convert to 16kHz mono if needed, then write
-                    byte[] convertedAudio = ConvertAudioFormat(buffer, bytesRecorded, audioCapture.WaveFormat);
                     if (convertedAudio != null && convertedAudio.Length > 0)
                     {
                         localRecordingWriter.Write(convertedAudio, 0, convertedAudio.Length);
@@ -1747,40 +1826,20 @@ namespace StealthAssistWPF
             }
         }
 
-        private void AddToCircularBuffer(byte[] buffer, int bytesRecorded)
+        // rmsLevel: loudness of the captured audio; pcm16k: the same audio converted for Azure
+        private void ProcessAudioForSmartStreaming(float rmsLevel, byte[] pcm16k)
         {
             try
             {
-                lock (bufferLock)
-                {
-                    // Add each byte to circular buffer
-                    for (int i = 0; i < bytesRecorded; i++)
-                    {
-                        audioCircularBuffer.Add(buffer[i]);
-                    }
-                }
-            }
-            catch
-            {
-                // Silent fail for buffer operations
-            }
-        }
-
-        private void ProcessAudioForSmartStreaming(byte[] buffer, int bytesRecorded)
-        {
-            try
-            {
-                // Calculate audio levels
-                float rmsLevel = CalculateRMSLevel(buffer, bytesRecorded);
-
                 // Update adaptive VAD
                 UpdateAdaptiveVAD(rmsLevel);
 
                 // Determine if this chunk contains speech
                 bool isSpeech = IsAdaptiveSpeechDetected(rmsLevel);
 
-                // Create audio chunk
-                AudioChunk chunk = new AudioChunk(buffer, rmsLevel, isSpeech);
+                // Create audio chunk with the already converted audio (converting old chunks again later,
+                // for the pre-speech context, would push them through the session's resampler twice)
+                AudioChunk chunk = new AudioChunk(pcm16k ?? new byte[0], pcm16k?.Length ?? 0, rmsLevel, isSpeech);
 
                 // Add to recent chunks for context
                 recentAudioChunks.Enqueue(chunk);
@@ -1850,7 +1909,7 @@ namespace StealthAssistWPF
             if (!isCurrentlyInSpeechSession)
             {
                 // Start new speech session
-                StartSpeechSession();
+                StartSpeechSession(chunk);
             }
 
             // Add to pending stream buffer
@@ -1879,7 +1938,8 @@ namespace StealthAssistWPF
             }
         }
 
-        private void StartSpeechSession()
+        // current: the chunk that started the session; ProcessSpeechDetected streams it right after this
+        private void StartSpeechSession(AudioChunk current)
         {
             isCurrentlyInSpeechSession = true;
             streamSessionStart = DateTime.Now;
@@ -1895,7 +1955,7 @@ namespace StealthAssistWPF
             }
 
             // Add pre-speech context
-            AddPreSpeechContext();
+            AddPreSpeechContext(current);
 
             UpdateStreamingStatus("Speech detected");
             AddMessage("Debug", "Started speech session - Billing started");
@@ -1925,10 +1985,12 @@ namespace StealthAssistWPF
             UpdateStreamingStatus("Speech ended - Analyzing...");
         }
 
-        private void AddPreSpeechContext()
+        private void AddPreSpeechContext(AudioChunk current)
         {
-            // Add recent audio chunks as context (last 1 second)
-            var contextChunks = recentAudioChunks.Where(c =>
+            // Add recent audio chunks as context (last 1 second). Not the chunk that started the session:
+            // it is already in recentAudioChunks and is queued again by ProcessSpeechDetected, so Azure
+            // got it twice (a doubled bit of audio at the start of every phrase).
+            var contextChunks = recentAudioChunks.Where(c => c != current &&
                 (DateTime.Now - c.Timestamp).TotalMilliseconds <= PRE_SPEECH_CONTEXT_MS).ToList();
 
             foreach (var chunk in contextChunks)
@@ -1958,14 +2020,11 @@ namespace StealthAssistWPF
         {
             try
             {
-                if (pushStream != null)
+                // chunk.Data is already 16 kHz mono 16-bit
+                if (pushStream != null && chunk.Data.Length > 0)
                 {
-                    byte[] convertedAudio = ConvertAudioFormat(chunk.Data, chunk.Data.Length, audioCapture.WaveFormat);
-                    if (convertedAudio != null && convertedAudio.Length > 0)
-                    {
-                        pushStream.Write(convertedAudio);
-                        streamedChunksCount++;
-                    }
+                    pushStream.Write(chunk.Data);
+                    streamedChunksCount++;
                 }
             }
             catch (Exception ex)
@@ -2054,9 +2113,13 @@ namespace StealthAssistWPF
                     // Check for sentence completion markers
                     string currentText = currentTranscriptBuffer.ToString().Trim();
 
-                    // Look for sentence endings
+                    // Look for sentence endings. Free Windows speech returns text without punctuation, but each
+                    // of its results is one phrase (it ends a phrase at a pause), so a phrase counts as a sentence.
+                    // Without this the insights never ran with Windows speech and this buffer grew all meeting.
                     string[] sentenceMarkers = { ".", "!", "?", "...", ":", ";" };
-                    bool foundSentenceEnd = sentenceMarkers.Any(marker => currentText.EndsWith(marker));
+                    bool foundSentenceEnd = sentenceMarkers.Any(marker => currentText.EndsWith(marker))
+                                            || windowsSpeech != null
+                                            || currentText.Length > 1000; // safety net: never keep growing
 
                     if (foundSentenceEnd && currentText.Length > 15) // Minimum meaningful sentence length
                     {
@@ -2084,14 +2147,20 @@ namespace StealthAssistWPF
         {
             try
             {
-                if (!isInSilencePeriod && isCapturingOtherSpeaker)
+                bool captured = false;
+                lock (speakerLock)
                 {
-                    // We're capturing other speaker's text
-                    currentOtherSpeakerBuffer.AppendLine(recognizedText);
-                    lastOtherSpeakerActivity = DateTime.Now;
-
-                    AddMessage("Debug", $"Capturing other speaker: {recognizedText.Substring(0, Math.Min(30, recognizedText.Length))}...");
+                    if (!isInSilencePeriod && isCapturingOtherSpeaker)
+                    {
+                        // We're capturing other speaker's text
+                        currentOtherSpeakerBuffer.AppendLine(recognizedText);
+                        lastOtherSpeakerActivity = DateTime.Now;
+                        captured = true;
+                    }
                 }
+
+                if (captured)
+                    AddMessage("Debug", $"Capturing other speaker: {recognizedText.Substring(0, Math.Min(30, recognizedText.Length))}...");
             }
             catch (Exception ex)
             {
@@ -2148,19 +2217,25 @@ namespace StealthAssistWPF
         {
             try
             {
-                isInSilencePeriod = true;
-                silenceStartTime = DateTime.Now;
-
-                // Process the other speaker segment that just ended
-                if (isCapturingOtherSpeaker && currentOtherSpeakerBuffer.Length > 10)
+                string otherSpeakerText = null;
+                lock (speakerLock)
                 {
-                    string otherSpeakerText = currentOtherSpeakerBuffer.ToString().Trim();
-                    ProcessOtherSpeakerSegment(otherSpeakerText);
+                    isInSilencePeriod = true;
+                    silenceStartTime = DateTime.Now;
+
+                    // Take the other speaker segment that just ended
+                    if (isCapturingOtherSpeaker && currentOtherSpeakerBuffer.Length > 10)
+                        otherSpeakerText = currentOtherSpeakerBuffer.ToString().Trim();
+
+                    // Reset other speaker capture
+                    isCapturingOtherSpeaker = false;
+                    currentOtherSpeakerBuffer.Clear();
                 }
 
-                // Reset other speaker capture
-                isCapturingOtherSpeaker = false;
-                currentOtherSpeakerBuffer.Clear();
+                // This runs on the audio capture thread: analyze on the UI thread, where the chat
+                // history and the chat bubbles live.
+                if (otherSpeakerText != null)
+                    Dispatcher.InvokeAsync(() => ProcessOtherSpeakerSegment(otherSpeakerText));
 
                 UpdateStreamingStatus("User speaking - Others silent");
                 AddMessage("Debug", "Silence period started - User is speaking");
@@ -2197,14 +2272,20 @@ namespace StealthAssistWPF
         {
             try
             {
-                if (!isInSilencePeriod && !isCapturingOtherSpeaker)
+                bool started = false;
+                lock (speakerLock)
                 {
-                    isCapturingOtherSpeaker = true;
-                    currentOtherSpeakerBuffer.Clear();
-                    lastOtherSpeakerActivity = DateTime.Now;
-
-                    AddMessage("Debug", "Started capturing other speaker");
+                    if (!isInSilencePeriod && !isCapturingOtherSpeaker)
+                    {
+                        isCapturingOtherSpeaker = true;
+                        currentOtherSpeakerBuffer.Clear();
+                        lastOtherSpeakerActivity = DateTime.Now;
+                        started = true;
+                    }
                 }
+
+                if (started)
+                    AddMessage("Debug", "Started capturing other speaker");
             }
             catch (Exception ex)
             {
@@ -2233,27 +2314,19 @@ namespace StealthAssistWPF
                 string displayText = otherSpeakerText;
                 AddPromptMessage($"\"{displayText}\": {defaultAudioPrompt}");
 
-                AddMessage("Speaker Analysis", $"Analyzing: {otherSpeakerText.Substring(0, Math.Min(50, otherSpeakerText.Length))}...");
+                // Removed again by this request only (finding "the last Speaker Analysis bubble" could pick another one)
+                Border analyzing = AddThinkingMessage($"Analyzing: {otherSpeakerText.Substring(0, Math.Min(50, otherSpeakerText.Length))}...");
 
-                // In ProcessOtherSpeakerSegment method, replace the try block with this:
                 try
                 {
                     string prompt = $"\"{otherSpeakerText}\": {defaultAudioPrompt}";
-
-
-                    string response = await SendMessageToAPI(prompt, "text");
-
-                    Dispatcher.Invoke(() => {
-                        RemoveLastMessage("Speaker Analysis");
-                        AddResponseMessage(response);
-                    });
+                    string response = await SendMessageToAPI(prompt, InsightRequest);
+                    ShowAiAnswer(analyzing, response);
                 }
                 catch (Exception apiEx)
                 {
-                    Dispatcher.Invoke(() => {
-                        RemoveLastMessage("Speaker Analysis");
-                        AddMessage("Speaker Analysis", "Analysis temporarily unavailable");
-                    });
+                    RemoveThinkingMessage(analyzing);
+                    AddMessage("Speaker Analysis", "Analysis temporarily unavailable");
                     AddMessage("Debug", $"API error in speaker analysis: {apiEx.Message}");
                 }
             }
@@ -2263,28 +2336,41 @@ namespace StealthAssistWPF
             }
         }
         
-        private async void AnalyzePendingSentences(object state)
+        // Runs on a thread-pool timer every 3 seconds.
+        private void AnalyzePendingSentences(object state)
         {
             try
             {
-                List<string> sentencesToAnalyze;
+                // One insight at a time: a slow answer (Claude Code can take minutes) must not let the
+                // timer start a new request every tick. Sentences keep collecting until it's done.
+                if (Interlocked.CompareExchange(ref insightRequestRunning, 1, 0) != 0) return;
 
+                List<string> sentencesToAnalyze = null;
                 lock (sentenceLock)
                 {
-                    if (recentSentences.Count < 2) return; // Need at least 2 sentences
-
-                    // Copy sentences for analysis
-                    sentencesToAnalyze = new List<string>(recentSentences);
-                    recentSentences.Clear(); // Clear after copying
+                    if (recentSentences.Count >= 2) // Need at least 2 sentences
+                    {
+                        sentencesToAnalyze = new List<string>(recentSentences);
+                        recentSentences.Clear();
+                    }
                 }
 
-                if (sentencesToAnalyze.Count > 0)
+                if (sentencesToAnalyze == null)
                 {
-                    await AnalyzeSentencesWithAI(sentencesToAnalyze);
+                    Interlocked.Exchange(ref insightRequestRunning, 0);
+                    return;
                 }
+
+                // Ask on the UI thread, where the chat history and the chat bubbles live
+                Dispatcher.InvokeAsync(async () =>
+                {
+                    try { await AnalyzeSentencesWithAI(sentencesToAnalyze); }
+                    finally { Interlocked.Exchange(ref insightRequestRunning, 0); }
+                });
             }
             catch (Exception ex)
             {
+                Interlocked.Exchange(ref insightRequestRunning, 0);
                 AddMessage("Debug", $"Sentence analysis error: {ex.Message}");
             }
         }
@@ -2300,23 +2386,17 @@ namespace StealthAssistWPF
                 string combinedText = string.Join(" ", sentences);
                 string prompt = $"Analyze this meeting segment for key points and action items:\n\n{combinedText}";
 
-                Dispatcher.Invoke(() => AddMessage("AI Insights", "Analyzing recent discussion..."));
+                Border analyzing = AddThinkingMessage("Analyzing recent discussion...");
 
                 try
                 {
-                    string response = await SendMessageToAPI(prompt, "text");
-
-                    Dispatcher.Invoke(() => {
-                        RemoveLastMessage("AI Insights");
-                        AddResponseMessage(response);
-                    });
+                    string response = await SendMessageToAPI(prompt, InsightRequest);
+                    ShowAiAnswer(analyzing, response);
                 }
                 catch
                 {
-                    Dispatcher.Invoke(() => {
-                        RemoveLastMessage("AI Insights");
-                        AddMessage("AI Insights", "Analysis temporarily unavailable.");
-                    });
+                    RemoveThinkingMessage(analyzing);
+                    AddMessage("AI Insights", "Analysis temporarily unavailable.");
                 }
             }
             catch (Exception ex)
@@ -2358,61 +2438,103 @@ namespace StealthAssistWPF
             }
         }
 
-        private void FlushBufferToAzure()
+        // One resampler for the whole transcription session (system audio -> 16 kHz mono 16-bit).
+        // A new resampler per 10 ms buffer restarted its filter at every buffer edge (clicks, lost
+        // samples) and created hundreds of Media Foundation transforms a second. Only used on the
+        // audio capture thread; CleanupHybridSystem drops it so the next session starts fresh.
+        private BufferedWaveProvider resamplerInput;
+        private IWaveProvider resamplerOutput;
+        private WaveFormat resamplerSourceFormat;
+
+        private byte[] ConvertTo16kMono(byte[] inputBuffer, int bytesRecorded, WaveFormat sourceFormat)
         {
             try
             {
-                AddMessage("Debug", $"Flushing {audioBuffer.Count} buffered audio chunks to Azure");
+                if (sourceFormat == null || bytesRecorded <= 0) return new byte[0];
 
-                // Send all buffered audio chunks to Azure
-                while (pushStream != null && audioBuffer.Count > 0)
+                if (resamplerInput == null || !sourceFormat.Equals(resamplerSourceFormat))
                 {
-                    byte[] bufferedChunk = audioBuffer.Dequeue();
-                    byte[] convertedAudio = ConvertAudioFormat(bufferedChunk, bufferedChunk.Length, audioCapture.WaveFormat);
-                    if (convertedAudio != null && convertedAudio.Length > 0)
+                    resamplerSourceFormat = sourceFormat;
+                    resamplerInput = new BufferedWaveProvider(PlainFormatOf(sourceFormat))
                     {
-                        pushStream.Write(convertedAudio);
-                    }
+                        ReadFully = false,              // hand back only what has arrived
+                        DiscardOnBufferOverflow = true,
+                        BufferDuration = TimeSpan.FromSeconds(5)
+                    };
+
+                    ISampleProvider samples = resamplerInput.ToSampleProvider();
+                    if (samples.WaveFormat.Channels > 1)
+                        samples = new DownmixToMonoSampleProvider(samples);
+                    if (samples.WaveFormat.SampleRate != 16000)
+                        samples = new NAudio.Wave.SampleProviders.WdlResamplingSampleProvider(samples, 16000);
+                    resamplerOutput = new NAudio.Wave.SampleProviders.SampleToWaveProvider16(samples);
                 }
-            }
-            catch (Exception ex)
-            {
-                AddMessage("Debug", $"Error flushing buffer: {ex.Message}");
-            }
-        }
 
-        private byte[] ConvertAudioFormat(byte[] inputBuffer, int bytesRecorded, WaveFormat sourceFormat)
-        {
-            try
-            {
-                // Create a wave stream from the input buffer
-                using (var inputStream = new MemoryStream(inputBuffer, 0, bytesRecorded))
-                using (var rawSourceStream = new RawSourceWaveStream(inputStream, sourceFormat))
+                resamplerInput.AddSamples(inputBuffer, 0, bytesRecorded);
+
+                using (var output = new MemoryStream())
                 {
-                    // Target format: 16kHz, 16-bit, mono
-                    var targetFormat = new WaveFormat(16000, 16, 1);
-
-                    // Resample if needed
-                    using (var resampler = new NAudio.Wave.MediaFoundationResampler(rawSourceStream, targetFormat))
+                    byte[] buffer = new byte[4096];
+                    int bytesRead;
+                    while ((bytesRead = resamplerOutput.Read(buffer, 0, buffer.Length)) > 0)
                     {
-                        // Read the resampled data using a buffer approach
-                        var outputStream = new MemoryStream();
-                        byte[] buffer = new byte[4096];
-                        int bytesRead;
-
-                        while ((bytesRead = resampler.Read(buffer, 0, buffer.Length)) > 0)
-                        {
-                            outputStream.Write(buffer, 0, bytesRead);
-                        }
-
-                        return outputStream.ToArray();
+                        output.Write(buffer, 0, bytesRead);
                     }
+                    return output.ToArray();
                 }
             }
             catch
             {
                 // Return empty array on conversion error
                 return new byte[0];
+            }
+        }
+
+        private void ResetResampler()
+        {
+            resamplerInput = null;
+            resamplerOutput = null;
+            resamplerSourceFormat = null;
+        }
+
+        // WASAPI describes its mix format as WAVE_FORMAT_EXTENSIBLE. The bytes are plain float or PCM,
+        // so describe them that way for NAudio's sample converters.
+        private static WaveFormat PlainFormatOf(WaveFormat format)
+        {
+            if (format.Encoding != WaveFormatEncoding.Extensible) return format;
+            if (IsFloat32(format)) return WaveFormat.CreateIeeeFloatWaveFormat(format.SampleRate, format.Channels);
+            return new WaveFormat(format.SampleRate, format.BitsPerSample, format.Channels);
+        }
+
+        /// <summary>Averages all channels into one (system audio is usually stereo or more).</summary>
+        private sealed class DownmixToMonoSampleProvider : ISampleProvider
+        {
+            private readonly ISampleProvider source;
+            private readonly int channels;
+            private float[] sourceBuffer;
+
+            public DownmixToMonoSampleProvider(ISampleProvider source)
+            {
+                this.source = source;
+                channels = source.WaveFormat.Channels;
+                WaveFormat = WaveFormat.CreateIeeeFloatWaveFormat(source.WaveFormat.SampleRate, 1);
+            }
+
+            public WaveFormat WaveFormat { get; }
+
+            public int Read(float[] buffer, int offset, int count)
+            {
+                int needed = count * channels;
+                if (sourceBuffer == null || sourceBuffer.Length < needed) sourceBuffer = new float[needed];
+
+                int frames = source.Read(sourceBuffer, 0, needed) / channels;
+                for (int f = 0; f < frames; f++)
+                {
+                    float sum = 0;
+                    for (int c = 0; c < channels; c++) sum += sourceBuffer[f * channels + c];
+                    buffer[offset + f] = sum / channels;
+                }
+                return frames;
             }
         }
         
@@ -2435,13 +2557,25 @@ namespace StealthAssistWPF
 
         private void OnCanceled(object sender, SpeechRecognitionCanceledEventArgs e)
         {
-            Dispatcher.InvokeAsync(() => {
-                if (e.Reason == CancellationReason.Error)
-                {
-                    AddMessage("Yok-AI", $"Speech recognition error: {e.ErrorDetails}");
-                    _ = StopRealtimeTranscription();
-                }
-            });
+            if (e.Reason != CancellationReason.Error) return;
+            string details = e.ErrorDetails;
+            Dispatcher.InvokeAsync(() => StopTranscriptionAfterError("Speech recognition error: " + details));
+        }
+
+        /// <summary>
+        /// The speech service stopped by itself (for example a wrong Azure key or region, or the network
+        /// dropped). Stop everything and turn the switch off, so it never shows "on" while nothing listens.
+        /// Runs on the UI thread.
+        /// </summary>
+        private async void StopTranscriptionAfterError(string message)
+        {
+            // Already stopped (for example the user just turned it off): nothing to report
+            if (!isRealtimeTranscriptionActive && !isTranscriptionUIEnabled) return;
+
+            AddMessage("Yok-AI", message + " Transcription is off now. Fix the problem, then turn it on again.");
+            await StopRealtimeTranscription();
+            isTranscriptionUIEnabled = false;
+            UpdateTranscriptionToggleUI();
         }
 
         private void OnSessionStarted(object sender, SessionEventArgs e)
@@ -2764,7 +2898,7 @@ namespace StealthAssistWPF
                     exStyle |= Utilities.NativeMethods.WS_EX_LAYERED | Utilities.NativeMethods.WS_EX_TOOLWINDOW;
                     Utilities.NativeMethods.SetWindowLong(_windowHandle, Utilities.NativeMethods.GWL_EXSTYLE, exStyle);
 
-                    // Set transparency using SetLayeredWindowAttributes instead of WPF's AllowsTransparency
+                    // Opacity through Window.Opacity (AllowsTransparency keeps the window layered)
                     ApplyWindowAlpha();
 
                     // Exclude the window from capture; this also updates the title-bar badge
@@ -2994,7 +3128,7 @@ namespace StealthAssistWPF
                     UserInput.Focus();
                 }, DispatcherPriority.Background);
 
-                AddMessage("Yok-AI", "Enhanced keyboard protection activated. All keystrokes are now hidden from keyloggers.");
+                AddMessage("Yok-AI", "Keystroke protection on: what you type in Yok-AI's message box is hidden from keyboard hooks that started before Yok-AI. Keyloggers started later can still see keys, so use the on-screen keyboard (Keyboard button) for anything secret.");
             }
             else
             {
@@ -3418,8 +3552,15 @@ namespace StealthAssistWPF
         {
             try
             {
-                var screenWidth = System.Windows.SystemParameters.PrimaryScreenWidth;
-                var screenHeight = System.Windows.SystemParameters.PrimaryScreenHeight;
+                // Physical pixels. SystemParameters.PrimaryScreenWidth/Height are WPF units, which are
+                // smaller than pixels with display scaling above 100%, so only part of the screen was captured.
+                int screenWidth = Utilities.NativeMethods.GetSystemMetrics(Utilities.NativeMethods.SM_CXSCREEN);
+                int screenHeight = Utilities.NativeMethods.GetSystemMetrics(Utilities.NativeMethods.SM_CYSCREEN);
+                if (screenWidth <= 0 || screenHeight <= 0)
+                {
+                    screenWidth = (int)System.Windows.SystemParameters.PrimaryScreenWidth;
+                    screenHeight = (int)System.Windows.SystemParameters.PrimaryScreenHeight;
+                }
 
                 using (var bitmap = new DrawingBitmap(
                     (int)screenWidth,
@@ -3608,7 +3749,7 @@ namespace StealthAssistWPF
                 {
                     // Regular text content - use RichTextBox for text selection
                     RichTextBox messageText = CreateSelectableTextBox(message, textColor,
-                        messageType == "debug" ? 8 : 12);
+                        string.Equals(messageType, "debug", StringComparison.OrdinalIgnoreCase) ? 8 : 12);
 
                     // Center align debug messages within the content panel
                     if (messageType.ToLower() == "debug")
@@ -3771,26 +3912,26 @@ namespace StealthAssistWPF
                         parts.AddRange(ParseTextMarkdown(textBeforeCode));
                     }
 
-                    // Find code block end
+                    // Find code block end. No closing ``` (for example an answer cut off by the token
+                    // limit): the rest of the message is the code block, instead of being dropped.
                     int codeEnd = message.IndexOf("```", codeStart + 3);
-                    if (codeEnd > codeStart)
+                    bool closed = codeEnd > codeStart;
+                    string codeContent = closed
+                        ? message.Substring(codeStart + 3, codeEnd - codeStart - 3)
+                        : message.Substring(codeStart + 3);
+
+                    // Skip language specifier
+                    int newlinePos = codeContent.IndexOf('\n');
+                    if (newlinePos >= 0 && newlinePos < 20)
                     {
-                        string codeContent = message.Substring(codeStart + 3, codeEnd - codeStart - 3);
+                        codeContent = codeContent.Substring(newlinePos + 1);
+                    }
 
-                        // Skip language specifier
-                        int newlinePos = codeContent.IndexOf('\n');
-                        if (newlinePos >= 0 && newlinePos < 20)
-                        {
-                            codeContent = codeContent.Substring(newlinePos + 1);
-                        }
-
+                    if (codeContent.Trim().Length > 0)
                         parts.Add(new MarkdownPart { Type = "code", Content = codeContent.Trim() });
-                        pos = codeEnd + 3;
-                    }
-                    else
-                    {
-                        break;
-                    }
+
+                    if (!closed) break;
+                    pos = codeEnd + 3;
                 }
                 else
                 {
@@ -3840,8 +3981,9 @@ namespace StealthAssistWPF
                 }
                 else if (Regex.IsMatch(trimmedLine, @"^\d+\.\s"))
                 {
-                    string listContent = Regex.Replace(trimmedLine, @"^\d+\.\s", "");
-                    parts.Add(new MarkdownPart { Type = "numbered-list", Content = listContent });
+                    Match number = Regex.Match(trimmedLine, @"^(\d+)\.\s");
+                    string listContent = trimmedLine.Substring(number.Length);
+                    parts.Add(new MarkdownPart { Type = "numbered-list", Content = listContent, Number = number.Groups[1].Value });
                 }
                 // Regular paragraph with inline formatting
                 else
@@ -3874,7 +4016,7 @@ namespace StealthAssistWPF
                         container.Children.Add(CreateListItem(part.Content, textColor, "•"));
                         break;
                     case "numbered-list":
-                        container.Children.Add(CreateListItem(part.Content, textColor, "1."));
+                        container.Children.Add(CreateListItem(part.Content, textColor, part.Number + "."));
                         break;
                     case "code":
                         container.Children.Add(CreateCodeBlock(part.Content));
@@ -3959,9 +4101,8 @@ namespace StealthAssistWPF
             Paragraph para = new Paragraph();
             para.Margin = new Thickness(0);
 
-            // Add bullet
-            // Add bullet
-            Run bulletRun = new Run(bullet == "1." ? "• " : bullet + " ");
+            // Add bullet ("•" for a list, the item's own number for a numbered list)
+            Run bulletRun = new Run(bullet + " ");
             bulletRun.Foreground = textColor;
             para.Inlines.Add(bulletRun);
 
@@ -4087,102 +4228,102 @@ namespace StealthAssistWPF
             };
         }
 
+        // The whole answer, so a reply about any part of it ("explain step 4") has that part as context.
+        // Only the preview bar above the message box is shortened (EnterReplyMode).
         private string CleanMessageForReply(string content)
         {
-            // Remove excessive whitespace and line breaks
-            string cleaned = Regex.Replace(content, @"\s+", " ").Trim();
-
-            // Truncate if too long
-            if (cleaned.Length > 150)
-            {
-                cleaned = cleaned.Substring(0, 147) + "...";
-            }
-
-            return cleaned;
+            return (content ?? "").Trim();
         }
 
+        // Bold **x**, italic *x* and inline code `x`, handled in the order they appear in the text.
+        // Code spans are taken as-is (a * inside them is code, not italic), and a lone * with spaces
+        // around it (2 * 3) stays a plain asterisk.
         private List<Inline> ParseInlineFormatting(string text, SolidColorBrush textColor)
         {
             var inlines = new List<Inline>();
+            var plain = new StringBuilder();
             int pos = 0;
+
+            Action flushPlain = () =>
+            {
+                if (plain.Length > 0)
+                {
+                    inlines.Add(new Run(plain.ToString()));
+                    plain.Clear();
+                }
+            };
 
             while (pos < text.Length)
             {
-                // Find bold **text**
-                int boldStart = text.IndexOf("**", pos);
-                if (boldStart >= 0 && boldStart < text.Length - 2)
+                int marker = text.IndexOfAny(new[] { '`', '*' }, pos);
+                if (marker < 0)
                 {
-                    int boldEnd = text.IndexOf("**", boldStart + 2);
-                    if (boldEnd > boldStart)
-                    {
-                        // Add text before bold
-                        if (boldStart > pos)
-                        {
-                            inlines.Add(new Run(text.Substring(pos, boldStart - pos)));
-                        }
-
-                        // Add bold text
-                        Run boldRun = new Run(text.Substring(boldStart + 2, boldEnd - boldStart - 2));
-                        boldRun.FontWeight = FontWeights.Bold;
-                        inlines.Add(boldRun);
-
-                        pos = boldEnd + 2;
-                        continue;
-                    }
+                    plain.Append(text, pos, text.Length - pos);
+                    break;
                 }
 
-                // Find italic *text*
-                int italicStart = text.IndexOf("*", pos);
-                if (italicStart >= 0 && italicStart < text.Length - 1 && italicStart != boldStart)
+                plain.Append(text, pos, marker - pos);
+
+                if (text[marker] == '`')
                 {
-                    int italicEnd = text.IndexOf("*", italicStart + 1);
-                    if (italicEnd > italicStart)
+                    int codeEnd = text.IndexOf('`', marker + 1);
+                    if (codeEnd > marker + 1)
                     {
-                        // Add text before italic
-                        if (italicStart > pos)
-                        {
-                            inlines.Add(new Run(text.Substring(pos, italicStart - pos)));
-                        }
-
-                        // Add italic text
-                        Run italicRun = new Run(text.Substring(italicStart + 1, italicEnd - italicStart - 1));
-                        italicRun.FontStyle = FontStyles.Italic;
-                        inlines.Add(italicRun);
-
-                        pos = italicEnd + 1;
-                        continue;
-                    }
-                }
-
-                // Find inline code `text`
-                int codeStart = text.IndexOf("`", pos);
-                if (codeStart >= 0 && codeStart < text.Length - 1)
-                {
-                    int codeEnd = text.IndexOf("`", codeStart + 1);
-                    if (codeEnd > codeStart)
-                    {
-                        // Add text before code
-                        if (codeStart > pos)
-                        {
-                            inlines.Add(new Run(text.Substring(pos, codeStart - pos)));
-                        }
-
-                        // Add inline code
-                        Run codeRun = new Run(text.Substring(codeStart + 1, codeEnd - codeStart - 1));
+                        flushPlain();
+                        Run codeRun = new Run(text.Substring(marker + 1, codeEnd - marker - 1));
                         codeRun.Background = (SolidColorBrush)FindResource("SurfaceRaisedBrush");
                         codeRun.FontFamily = new FontFamily("Cascadia Mono, Consolas");
                         codeRun.Foreground = new SolidColorBrush(Color.FromRgb(240, 179, 126));
                         inlines.Add(codeRun);
-
                         pos = codeEnd + 1;
-                        continue;
                     }
+                    else
+                    {
+                        plain.Append('`');
+                        pos = marker + 1;
+                    }
+                    continue;
                 }
 
-                // No more formatting found, add remaining text
-                inlines.Add(new Run(text.Substring(pos)));
-                break;
+                // Bold **text**
+                if (marker + 1 < text.Length && text[marker + 1] == '*')
+                {
+                    int boldEnd = text.IndexOf("**", marker + 2, StringComparison.Ordinal);
+                    if (boldEnd > marker + 2)
+                    {
+                        flushPlain();
+                        Run boldRun = new Run(text.Substring(marker + 2, boldEnd - marker - 2));
+                        boldRun.FontWeight = FontWeights.Bold;
+                        inlines.Add(boldRun);
+                        pos = boldEnd + 2;
+                    }
+                    else
+                    {
+                        plain.Append("**");
+                        pos = marker + 2;
+                    }
+                    continue;
+                }
+
+                // Italic *text*: the text must hug the asterisks, so "2 * 3 * 4" stays as it is
+                int italicEnd = text.IndexOf('*', marker + 1);
+                bool opens = marker + 1 < text.Length && !char.IsWhiteSpace(text[marker + 1]);
+                if (opens && italicEnd > marker + 1 && !char.IsWhiteSpace(text[italicEnd - 1]))
+                {
+                    flushPlain();
+                    Run italicRun = new Run(text.Substring(marker + 1, italicEnd - marker - 1));
+                    italicRun.FontStyle = FontStyles.Italic;
+                    inlines.Add(italicRun);
+                    pos = italicEnd + 1;
+                }
+                else
+                {
+                    plain.Append('*');
+                    pos = marker + 1;
+                }
             }
+
+            flushPlain();
 
             // Fallback if no inlines were created
             if (inlines.Count == 0)
@@ -4200,11 +4341,11 @@ namespace StealthAssistWPF
                 // Show thumbnail panel
                 ThumbnailPreviewArea.Visibility = Visibility.Visible;
 
-                // Change input placeholder
-                UserInput.Text = defaultScreenshotPrompt;
+                // Pre-fill the screenshot prompt only for the first screenshot (or an empty box): a second
+                // or third screenshot must not wipe the question typed after the first one.
+                if (!isScreenshotModeActive || string.IsNullOrWhiteSpace(UserInput.Text))
+                    UserInput.Text = defaultScreenshotPrompt;
 
-                // Update placeholder (you might need to use a watermark technique)
-                // For now, we'll just ensure the default prompt is there
                 UserInput.Focus();
                 UserInput.CaretIndex = UserInput.Text.Length;
 
@@ -4354,6 +4495,14 @@ namespace StealthAssistWPF
                 if (autoSend && string.IsNullOrWhiteSpace(finalPrompt))
                     finalPrompt = AutoSendFallbackPrompt;
 
+                // Replying to an answer: send it along, like a typed reply does, and close the reply bar
+                // (otherwise the next question would still be sent as this reply).
+                if (isInReplyMode && currentReplyContext != null)
+                {
+                    finalPrompt = $"[Replying to: \"{currentReplyContext.OriginalContent}\"]\n\n{finalPrompt}";
+                    ExitReplyMode();
+                }
+
                 // Show in UI. Normally the box was pre-filled with the screenshot prompt, so it is part of
                 // customPrompt. Auto-send skips that pre-fill, so show the full prompt actually sent.
                 string shownPrompt = autoSend ? finalPrompt : customPrompt;
@@ -4429,14 +4578,14 @@ namespace StealthAssistWPF
         /// this one (with several requests running, removing "the last Thinking bubble" picked the wrong one).</summary>
         /// Called on the UI thread. Adding and removing are queued with InvokeAsync, like the prompt bubble before
         /// it, so the bubble keeps its place in the chat and a quick failure can never remove it before it is added.
-        private Border AddThinkingMessage()
+        private Border AddThinkingMessage(string text = "Thinking...")
         {
             Border bubble = new Border { Style = (Style)FindResource("AIBubbleStyle") };
             Dispatcher.InvokeAsync(() =>
             {
+                // No message id: a "Thinking..." bubble gets no Reply or Focus buttons
                 StackPanel contentPanel = new StackPanel();
-                CreateFormattedContent(contentPanel, "Thinking...", new SolidColorBrush(Colors.White),
-                    "ai_" + Guid.NewGuid().ToString("N").Substring(0, 8));
+                CreateFormattedContent(contentPanel, text, new SolidColorBrush(Colors.White));
                 bubble.Child = contentPanel;
                 ChatBubbleContainer.Children.Add(bubble);
                 ScrollToBottom();
@@ -4522,12 +4671,39 @@ namespace StealthAssistWPF
             }
         }
 
-        private float CalculateRMSLevel(byte[] buffer, int bytesRecorded)
+        // KSDATAFORMAT_SUBTYPE_IEEE_FLOAT: the sub-format of a WAVE_FORMAT_EXTENSIBLE float stream
+        private static readonly Guid FloatSubFormat = new Guid("00000003-0000-0010-8000-00aa00389b71");
+
+        // True for 32-bit float audio, whether described plainly or as WAVE_FORMAT_EXTENSIBLE
+        // (WASAPI's mix format is usually the extensible kind).
+        private static bool IsFloat32(WaveFormat format)
+        {
+            if (format == null || format.BitsPerSample != 32) return false;
+            if (format.Encoding == WaveFormatEncoding.IeeeFloat) return true;
+            var extensible = format as WaveFormatExtensible;
+            return extensible != null && extensible.SubFormat == FloatSubFormat;
+        }
+
+        // Loudness of a chunk, 0 (silence) to about 1 (full scale). System audio from WASAPI loopback is
+        // normally 32-bit float; reading those bytes as 16-bit samples gave near-random levels.
+        private float CalculateRMSLevel(byte[] buffer, int bytesRecorded, WaveFormat format)
         {
             try
             {
                 double sum = 0;
                 int sampleCount = 0;
+
+                if (IsFloat32(format))
+                {
+                    for (int i = 0; i + 3 < bytesRecorded; i += 4)
+                    {
+                        float sample = BitConverter.ToSingle(buffer, i);
+                        sum += sample * sample;
+                        sampleCount++;
+                    }
+                    if (sampleCount == 0) return 0;
+                    return (float)Math.Sqrt(sum / sampleCount);
+                }
 
                 for (int i = 0; i < bytesRecorded; i += 2)
                 {
@@ -4579,65 +4755,67 @@ namespace StealthAssistWPF
         }
 
         // Unified method to send all types of messages to the API
-        private async Task<string> SendMessageToAPI(string message, string requestType, List<string> images = null, string audioBase64 = null, string language = "en")
+        // Request type of the automatic transcript insights. They are kept in the chat history (export
+        // shows them) but are not sent as memory: during a long meeting they would swamp every question.
+        private const string InsightRequest = "insight";
+
+        // Chat memory sends at most this much of the earlier conversation, newest first, so a long session
+        // can't grow every question until the AI times out.
+        private const int MemoryMaxMessages = 20;
+        private const int MemoryMaxChars = 12000;
+
+        // Errors are not caught here: callers tell a timeout or network error from other failures.
+        private async Task<string> SendMessageToAPI(string message, string requestType, List<string> images = null)
         {
-            try
+            // STEP 1: ALWAYS store the user message first (regardless of memory setting)
+            ChatMessage current = StoreChatMessage("User", message, images, requestType);
+
+            // STEP 2: Prepare the message with or without chat history based on memory setting
+            string finalMessage = message;
+
+            if (isChatMemoryEnabled && requestType == "text")
             {
-                using (HttpClient client = new HttpClient())
+                // The most recent messages that fit, without this one and without automatic insights.
+                // (Not "all but the last": another request may have added messages since.)
+                var earlier = new List<string>();
+                int chars = 0;
+                for (int i = chatHistory.Count - 1; i >= 0 && earlier.Count < MemoryMaxMessages; i--)
                 {
-                    client.Timeout = TimeSpan.FromSeconds(60);
+                    var chatMsg = chatHistory[i];
+                    if (chatMsg == current || chatMsg.RequestType == InsightRequest) continue;
 
-                    // STEP 1: ALWAYS store the user message first (regardless of memory setting)
-                    StoreChatMessage("User", message, images, requestType);
+                    string role = chatMsg.MessageType == "User" ? "User" : "Assistant";
+                    string line = chatMsg.Images.Count > 0
+                        ? $"{role}: {chatMsg.Content} [with {chatMsg.Images.Count} image(s)]"
+                        : $"{role}: {chatMsg.Content}";
+                    if (chars + line.Length > MemoryMaxChars && earlier.Count > 0) break;
+                    earlier.Insert(0, line);
+                    chars += line.Length;
+                }
 
-                    // STEP 2: Prepare the message with or without chat history based on memory setting
-                    string finalMessage = message;
-
-                    if (isChatMemoryEnabled && chatHistory.Count > 1 && requestType == "text")
+                if (earlier.Count > 0)
+                {
+                    StringBuilder conversationBuilder = new StringBuilder();
+                    conversationBuilder.AppendLine("=== Previous Conversation ===");
+                    foreach (string line in earlier)
                     {
-                        // Build conversation history (exclude the current message we just added)
-                        StringBuilder conversationBuilder = new StringBuilder();
-                        conversationBuilder.AppendLine("=== Previous Conversation ===");
-
-                        // Get all messages EXCEPT the current one (chatHistory.Count - 1)
-                        for (int i = 0; i < chatHistory.Count - 1; i++)
-                        {
-                            var chatMsg = chatHistory[i];
-                            string role = chatMsg.MessageType == "User" ? "User" : "Assistant";
-
-                            // Include image info in context
-                            if (chatMsg.Images.Count > 0)
-                            {
-                                conversationBuilder.AppendLine($"{role}: {chatMsg.Content} [with {chatMsg.Images.Count} image(s)]");
-                            }
-                            else
-                            {
-                                conversationBuilder.AppendLine($"{role}: {chatMsg.Content}");
-                            }
-                            conversationBuilder.AppendLine();
-                        }
-
-                        conversationBuilder.AppendLine("=== Current Message ===");
-                        conversationBuilder.Append(message);
-
-                        finalMessage = conversationBuilder.ToString();
+                        conversationBuilder.AppendLine(line);
+                        conversationBuilder.AppendLine();
                     }
-
-                    // STEP 3: Ask the AI the user picked (their own key or their own Claude Code)
-                    var ai = new AiClient(aiSettings);
-                    string aiResponse = await ai.AskAsync(finalMessage, requestType == "image" ? images : null);
-
-                    // STEP 4: ALWAYS store AI response (regardless of memory setting)
-                    StoreChatMessage("AI", aiResponse, null, requestType);
-
-                    return aiResponse;
+                    conversationBuilder.AppendLine("=== Current Message ===");
+                    conversationBuilder.Append(message);
+                    finalMessage = conversationBuilder.ToString();
                 }
             }
-            catch (Exception)
-            {
-                // Rethrow as-is so callers can tell a timeout or network error from other failures
-                throw;
-            }
+
+            // STEP 3: Ask the AI the user picked (their own key or their own Claude Code)
+            var ai = new AiClient(aiSettings);
+            string aiResponse = await ai.AskAsync(finalMessage, requestType == "image" ? images : null);
+
+            // STEP 4: ALWAYS store AI response (regardless of memory setting)
+            StoreChatMessage("AI", aiResponse, null, requestType);
+
+            return aiResponse;
         }
 
         // Helper classes for audio processing
@@ -4649,10 +4827,11 @@ namespace StealthAssistWPF
             public bool IsSpeech { get; set; }
             public int SampleRate { get; set; }
 
-            public AudioChunk(byte[] data, float rmsLevel, bool isSpeech)
+            public AudioChunk(byte[] data, int length, float rmsLevel, bool isSpeech)
             {
-                Data = new byte[data.Length];
-                Array.Copy(data, Data, data.Length);
+                length = Math.Max(0, Math.Min(length, data.Length));
+                Data = new byte[length];
+                Array.Copy(data, Data, length);
                 Timestamp = DateTime.Now;
                 RMSLevel = rmsLevel;
                 IsSpeech = isSpeech;
@@ -4684,59 +4863,6 @@ namespace StealthAssistWPF
 
             public double Average => values.Count > 0 ? sum / values.Count : 0;
             public int Count => values.Count;
-        }
-
-        public class CircularBuffer<T>
-        {
-            private T[] buffer;
-            private int head = 0;
-            private int tail = 0;
-            private int count = 0;
-            private readonly object lockObj = new object();
-
-            public CircularBuffer(int capacity)
-            {
-                buffer = new T[capacity];
-            }
-
-            public void Add(T item)
-            {
-                lock (lockObj)
-                {
-                    buffer[head] = item;
-                    head = (head + 1) % buffer.Length;
-
-                    if (count < buffer.Length)
-                    {
-                        count++;
-                    }
-                    else
-                    {
-                        tail = (tail + 1) % buffer.Length;
-                    }
-                }
-            }
-
-            public T[] GetAll()
-            {
-                lock (lockObj)
-                {
-                    T[] result = new T[count];
-                    for (int i = 0; i < count; i++)
-                    {
-                        result[i] = buffer[(tail + i) % buffer.Length];
-                    }
-                    return result;
-                }
-            }
-
-            public void Clear()
-            {
-                lock (lockObj)
-                {
-                    head = tail = count = 0;
-                }
-            }
         }
 
         private string FormatBilledTime(TimeSpan billedTime)
@@ -4880,11 +5006,29 @@ namespace StealthAssistWPF
 
         private async void TranscriptionDisplay_KeyDown(object sender, KeyEventArgs e)
         {
-            // In TranscriptionDisplay_KeyDown method, replace the try block after the prompt creation:
+            // Only plain Enter with transcript text selected asks the AI. Every other key (arrows,
+            // Shift to extend the selection, Ctrl+C to copy) does what it normally does.
+            if (e.Key != Key.Enter || Keyboard.Modifiers != ModifierKeys.None) return;
+            // Read the selection now: the 300 ms selection timer may not have run yet
+            string selected = GetCleanSelectedText();
+            if (string.IsNullOrWhiteSpace(selected)) return;
+            currentSelectedText = selected;
+            e.Handled = true;
+
             try
             {
                 // Create prompt for selected text using default selection prompt
                 string prompt = $"\"{currentSelectedText}\": {defaultSelectionPrompt}";
+
+                // Anything the user typed in the message box goes along with it, instead of being erased
+                // when the box is cleared below. (The selection prompt the timer added is left out: it's
+                // the same as prompt.)
+                string typed = UserInput.Text;
+                if (!string.IsNullOrEmpty(lastAutoFilledText))
+                    typed = typed.Replace(lastAutoFilledText, "");
+                typed = typed.Trim();
+                if (typed.Length > 0)
+                    prompt = typed + "\n\n" + prompt;
 
                 // Check login and credits
                 if (!isLoggedIn)
@@ -5289,7 +5433,8 @@ namespace StealthAssistWPF
 
         private void SendMessageFromOnScreen()
         {
-            if (!string.IsNullOrWhiteSpace(UserInput.Text))
+            // Attached screenshots can be sent with an empty box, like the real Enter key
+            if (!string.IsNullOrWhiteSpace(UserInput.Text) || screenshotBuffer.Count > 0)
                 SendMessage();
         }
 
@@ -5427,14 +5572,15 @@ namespace StealthAssistWPF
                 // Show reply context bar
                 ReplyContextBar.Visibility = Visibility.Visible;
 
-                // Set preview text
-                ReplyPreviewText.Text = originalContent.Length > 80
-                    ? originalContent.Substring(0, 77) + "..."
-                    : originalContent;
+                // Set preview text (one line, shortened)
+                string preview = Regex.Replace(originalContent, @"\s+", " ").Trim();
+                ReplyPreviewText.Text = preview.Length > 80
+                    ? preview.Substring(0, 77) + "..."
+                    : preview;
 
-                // Format the input with quoted text
-                string quotedText = FormatQuotedReply(originalContent);
-                UserInput.Text = quotedText;
+                // The answer goes to the AI once, as reply context (SendMessage). The box stays for
+                // the follow-up question only, so the answer isn't quoted into it and sent twice.
+                UserInput.Clear();
 
                 // Position cursor at the end
                 UserInput.Focus();
@@ -5448,26 +5594,6 @@ namespace StealthAssistWPF
             {
                 AddMessage("Debug", $"Enter reply mode error: {ex.Message}");
             }
-        }
-
-        private string FormatQuotedReply(string originalContent)
-        {
-            // Create a clean quoted format
-            string[] lines = originalContent.Split('\n');
-            StringBuilder quotedBuilder = new StringBuilder();
-
-            foreach (string line in lines)
-            {
-                if (!string.IsNullOrWhiteSpace(line))
-                {
-                    quotedBuilder.AppendLine("> " + line.Trim());
-                }
-            }
-
-            quotedBuilder.AppendLine(); // Add blank line
-            quotedBuilder.AppendLine(); // Position cursor here
-
-            return quotedBuilder.ToString();
         }
 
         private void CloseReplyButton_Click(object sender, RoutedEventArgs e)
@@ -5504,9 +5630,11 @@ namespace StealthAssistWPF
         }
 
         // Helper method to store chat messages (hidden from UI)
-        private void StoreChatMessage(string messageType, string content, List<string> images = null, string requestType = "text")
+        private ChatMessage StoreChatMessage(string messageType, string content, List<string> images = null, string requestType = "text")
         {
-            chatHistory.Add(new ChatMessage(messageType, content, images, requestType));
+            var message = new ChatMessage(messageType, content, images, requestType);
+            chatHistory.Add(message);
+            return message;
         }
 
         private Border FindMessageBubbleByButton(Button button)
@@ -5785,10 +5913,9 @@ namespace StealthAssistWPF
                     };
 
                     // Add click handler for remove button
-                    int capturedIndex = screenshotNumber - 1;
                     removeButton.Click += (s, e) => {
                         e.Handled = true; // Prevent event bubbling
-                        RemoveThumbnail(thumbnailBorder, capturedIndex);
+                        RemoveThumbnail(thumbnailBorder);
                     };
 
 
@@ -5808,10 +5935,13 @@ namespace StealthAssistWPF
             }
         }
 
-        private void RemoveThumbnail(Border thumbnailBorder, int index)
+        private void RemoveThumbnail(Border thumbnailBorder)
         {
             try
             {
+                // Its position now, not when it was added: earlier removals shift the screenshots, and a
+                // fixed index removed a different screenshot than the thumbnail clicked.
+                int index = ThumbnailContainer.Children.IndexOf(thumbnailBorder);
                 if (index >= 0 && index < screenshotBuffer.Count)
                 {
                     // Remove from buffer

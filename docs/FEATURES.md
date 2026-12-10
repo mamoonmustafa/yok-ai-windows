@@ -362,7 +362,7 @@ Ties your next question to one particular answer, so the AI knows exactly what y
 
 **How to use it**
 1. Click **Reply** under an answer.
-2. Type your follow-up and send.
+2. Type your follow-up and send. The AI gets the whole answer you're replying to, even when Memory is off.
 3. To cancel, click × on the "Replying to" bar.
 
 ## 16. Pin an answer / focus mode
@@ -383,7 +383,7 @@ Focus mode shows just that answer and its follow-ups, hiding the rest of the cha
 Sometimes you want a conversation ("now make it shorter"), and sometimes every question should start fresh so earlier topics don't confuse the answer.
 
 **What it does**
-- **On** (**Memory** is purple): the AI gets the earlier conversation with each question, so it remembers context.
+- **On** (**Memory** is purple): the AI gets the earlier conversation with each question, so it remembers context. To keep answers fast, it gets the last 20 messages at most (about 12,000 characters), and not the automatic [AI notes](#19-ai-notes) from the transcript.
 - **Off** (default): each question is answered on its own.
 
 **How to use it**
@@ -400,7 +400,7 @@ In a fast meeting it's easy to miss what someone said, and impossible to take no
 
 **What it does**
 - Listens to your **computer's sound**, the same audio you hear from the other people in the call, and writes it down as they speak. No virtual cable or extra software is needed.
-- Grey text updates while someone is speaking; when they finish a sentence it becomes a final line with a time stamp.
+- Grey text updates while someone is speaking; when they finish a sentence it becomes a final line with a time stamp. This also happens when the call goes completely quiet afterwards.
 - It notices when someone starts or stops speaking, adjusts to background noise, and starts a new line when the speaker seems to change.
 - A word count shows how much has been transcribed.
 
@@ -426,7 +426,7 @@ It hears what comes out of your speakers or headphones, that is, the *other* peo
 Reading a full transcript during a call is too slow. You need the important parts pulled out for you.
 
 **What it does**
-About every 3 seconds, when there are new sentences, Yok-AI sends them to your AI and shows short notes in the chat: **key points**, **open questions** and **suggested actions**.
+About every 3 seconds, when there are new sentences, Yok-AI sends them to your AI and shows short notes in the chat: **key points**, **open questions** and **suggested actions**. Windows speech writes no punctuation, so with it each spoken phrase (ended by a pause) counts as a sentence.
 
 **How to use it**
 It runs automatically while transcription is on. Use [Meeting context](#24-default-prompts) to tell the AI what kind of notes you want.
@@ -440,8 +440,8 @@ Sometimes one sentence matters: a question you were asked, a number, a requireme
 Sends the part of the transcript you choose to the AI, using your "selected text" instruction from [Meeting context](#24-default-prompts).
 
 **How to use it**
-- **Select** some text in the transcript with the mouse; Yok-AI sends it after a short pause.
-- Or click in the transcript and press **Enter**.
+- **Select** some text in the transcript with the mouse; after a short pause Yok-AI puts it, with your instruction, in the message box. Edit it if you like, then send.
+- Or select the text and press **Enter** in the transcript to send it right away. (Other keys, such as Ctrl+C to copy, work normally there.)
 
 ## 21. Meeting recording
 

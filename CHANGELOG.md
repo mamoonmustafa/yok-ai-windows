@@ -14,6 +14,34 @@
 - Fixed: clicking the transcript switch again while transcription was still starting started a second audio capture and recording.
 - Fixed: when transcription couldn't start (for example no English Windows speech pack), the switch still turned on as if it were listening. It now stays off and the reason is shown in the chat.
 - Fixed: with the Prompts or Shortcuts panel open, the message box could be pushed off the bottom of the window.
+- Fixed: the Prompts button didn't turn purple while its panel was open, unlike the other buttons.
+- Fixed: any key pressed in the live transcript (arrows, Shift, Ctrl+C to copy) sent a question to the AI. Now only Enter does, and only with transcript text selected.
+- Fixed: after removing one attached screenshot, removing another could take out a different screenshot than the one clicked, so the AI got an image you no longer saw.
+- Fixed: an answer with an unfinished code block (for example cut off at the length limit) lost everything after the ```. The rest now shows as code.
+- Fixed: a `*` inside inline code or in math (2 * 3) mangled the formatting of answers.
+- Fixed: numbered lists in answers showed bullets instead of their numbers.
+- Changed: **Reply** now gives the AI the whole answer you're replying to (it got only the first 147 characters, twice). The answer is no longer quoted into the message box; the bar above it shows what you're replying to.
+- Fixed: Enter on the on-screen keyboard didn't send attached screenshots when the message box was empty.
+- Improved: system audio is converted for the recording and speech recognition by one converter for the whole session, instead of a new one every 10 ms, so the recording has no clicks and it uses less CPU.
+- Fixed: on screens with display scaling above 100%, screenshots only showed the top-left part of the screen. They now capture the whole screen.
+- Fixed: taking a second or third screenshot erased the question you had typed after the first one.
+- Fixed: when Azure Speech or Windows speech stopped by itself (wrong key or region, network drop), the transcript switch stayed on. It now turns off and the chat says why.
+- Fixed: meeting insights started a new AI request every 3 seconds even while the last one was still running, which with Claude Code could run several at once. Now only one runs at a time, and each "Analyzing..." note is replaced by its own answer.
+- Fixed: with transcription and Memory on, a question could fail with "Collection was modified" when a meeting insight finished at the same moment.
+- Fixed: detecting when people speak misread the system audio, so silence and noise counted as speech (and was sent to Azure).
+- Fixed: when a Claude Code answer timed out with the npm install of Claude Code, Claude Code kept running in the background.
+- Fixed: when transcription couldn't start, Yok-AI still said "Full recording saved" and left an empty recording file.
+- Fixed: with the free Windows speech, the automatic meeting notes (every 3 seconds) never appeared, because Windows speech writes no punctuation. Each spoken phrase now counts as a sentence.
+- Fixed: pressing `Ctrl+Alt+C` twice quickly left Yok-AI shrunk to an invisible 1×1 window.
+- Fixed: with Azure Speech, the first bit of audio of every phrase was sent twice, which could garble the first word.
+- Improved: removed an unused 10-minute audio buffer that took about 19 MB and CPU on the audio thread during transcription.
+- Changed: with **Memory** on, the AI gets the last 20 messages at most (about 12,000 characters) and no longer the automatic meeting notes, so questions stay fast in a long meeting.
+- Fixed: pressing Enter on selected transcript text erased what you had typed in the message box. It is now sent along with the selection.
+- Fixed: a "Thinking..." bubble showed **Reply** and **Focus** buttons.
+- Fixed: sending screenshots while replying to an answer left out that answer and kept the reply bar open.
+- Changed: turning on keystroke protection no longer claims every keylogger is blocked; it says which ones are and points to the on-screen keyboard for secrets.
+- Fixed: a model name with spaces in Settings split into extra Claude Code options. Settings now says the model name can't contain spaces or quotes.
+- Fixed: when the call went quiet, the last thing said stayed grey (unfinished) in the transcript and got no notes until someone spoke again, because Windows sends no system audio while nothing is playing. Yok-AI now fills those gaps with silence, so the last sentence is finished right away. The recording also keeps the quiet parts, so it matches the real length of the call.
 
 - Bring your own AI: your own Claude Code (found automatically), Claude API, OpenAI, Groq, OpenRouter, Ollama or any OpenAI-compatible server.
 - Sign in to Claude from inside Yok-AI: when Claude Code isn't signed in or its sign-in expired, a **Sign in to Claude** button (in the chat and in Settings) opens your browser, and Yok-AI notices when you're done. No terminal needed. Settings also shows whether Claude Code is signed in.
