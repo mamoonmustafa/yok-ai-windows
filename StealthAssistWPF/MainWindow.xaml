@@ -5,530 +5,386 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:local="clr-namespace:StealthAssistWPF"
         mc:Ignorable="d"
-        Title="Yok-AI" 
-        Height="650" Width="500"
-        WindowStyle="None" 
+        Title="Yok-AI"
+        Height="700" Width="480"
+        WindowStyle="None"
         AllowsTransparency="True"
-        Background="#FF202020"
+        Background="Transparent"
         BorderThickness="0"
-        BorderBrush="#FF303030"
         ResizeMode="CanResizeWithGrip"
         Topmost="True"
         ShowInTaskbar="False"
         WindowStartupLocation="Manual"
         MinWidth="10" MinHeight="10"
+        FontFamily="{StaticResource UiFont}"
+        Foreground="{StaticResource TextPrimaryBrush}"
+        UseLayoutRounding="True"
         Loaded="Window_Loaded"
         Closing="Window_Closing">
-    
-    
-    
-    <Border x:Name="MainBorder" 
-            Background="{StaticResource BackgroundDarkBrush}" 
-            CornerRadius="8"
-            BorderBrush="{StaticResource BorderDarkBrush}"
-            BorderThickness="0">
-        
+
+    <!-- Focus mode walks MainBorder.Child as a Grid: keep MainBorder > Grid. -->
+    <Border x:Name="MainBorder"
+            Background="{StaticResource BackgroundDarkBrush}"
+            CornerRadius="12"
+            BorderBrush="{StaticResource BorderLightBrush}"
+            BorderThickness="1">
+
         <Grid>
             <Grid.RowDefinitions>
-                <RowDefinition Height="Auto"/>
-                <!-- Header -->
-                <RowDefinition Height="Auto"/>
-                <!-- Shortcuts Panel -->
-                <RowDefinition Height="Auto"/>
-                <!-- Control Panel -->
-                <RowDefinition Height="Auto"/>
-                <!-- Voice Capture Panel -->
-                <RowDefinition Height="*"/>
-                <!-- Chat History -->
-                <RowDefinition Height="Auto"/>
-                <!-- Thumbnail Panel -->
-                <RowDefinition Height="Auto"/>
-                <!-- Input Area -->
-                <RowDefinition Height="Auto"/>
-                <!-- Status Bar -->
+                <RowDefinition Height="Auto"/> <!-- 0 Title bar -->
+                <RowDefinition Height="Auto"/> <!-- 1 Toolbar -->
+                <RowDefinition Height="Auto"/> <!-- 2 Shortcuts / prompts panels, click-through banner -->
+                <RowDefinition Height="Auto"/> <!-- 3 Live transcript -->
+                <RowDefinition Height="*"/>    <!-- 4 Chat -->
+                <RowDefinition Height="Auto"/> <!-- 5 (unused) -->
+                <RowDefinition Height="Auto"/> <!-- 6 Composer -->
+                <RowDefinition Height="Auto"/> <!-- 7 Status bar -->
             </Grid.RowDefinitions>
-            
-            <!-- Login Panel -->
-            <Grid x:Name="LoginGrid" Visibility="Visible" Panel.ZIndex="999" Grid.RowSpan="7">
+
+            <!-- ======================================================
+                 SETTINGS / FIRST-RUN SCREEN (overlay over everything)
+                 ====================================================== -->
+            <Grid x:Name="LoginGrid" Visibility="Visible" Panel.ZIndex="999" Grid.RowSpan="8">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="*"/>
                     <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
 
-                <!-- Header -->
-                <Border Grid.Row="0" Background="{StaticResource BackgroundMediumBrush}" 
-            MouseDown="TitleBar_MouseDown" Height="40">
-                    <Grid>
+                <!-- Title bar -->
+                <Border Grid.Row="0" Background="{StaticResource BackgroundMediumBrush}" CornerRadius="11,11,0,0"
+                        BorderBrush="{StaticResource BorderDarkBrush}" BorderThickness="0,0,0,1"
+                        MouseDown="TitleBar_MouseDown" Height="44">
+                    <Grid Margin="14,0,8,0">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
-
-                        <StackPanel Orientation="Horizontal" Margin="15,0" VerticalAlignment="Center">
-                            <Image Width="18" Height="18" Source="/Resources/32x32.ico">
-                                <Image.Effect>
-                                    <DropShadowEffect ShadowDepth="0" BlurRadius="10" Color="#0078D7" Opacity="0.7"/>
-                                </Image.Effect>
-                            </Image>
-
-                            <TextBlock Text="Yok-AI: Settings" FontWeight="Medium" Margin="8,0,0,0" 
-                           VerticalAlignment="Center" Foreground="{StaticResource TextPrimaryBrush}"/>
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Image Width="18" Height="18" Source="/Resources/32x32.ico"/>
+                            <TextBlock Text="Yok-AI" FontWeight="SemiBold" FontSize="13" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                            <TextBlock Text="  ·  Settings" FontSize="13" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center"/>
                         </StackPanel>
-
-                        <Button x:Name="CloseLoginButton" Grid.Column="1" Style="{StaticResource CloseButtonStyle}" Width="20" Height="20"
-                    Content="×" Foreground="{StaticResource TextPrimaryBrush}"
-                    Click="CloseSettingsButton_Click" Margin="0,0,15,0"/>
+                        <Button x:Name="CloseLoginButton" Grid.Column="1" Style="{StaticResource CloseButtonStyle}"
+                                Content="&#xE8BB;" ToolTip="Close settings"
+                                Click="CloseSettingsButton_Click"/>
                     </Grid>
                 </Border>
 
-                <!-- Main Content - Made responsive -->
+                <!-- Form -->
                 <Border Grid.Row="1" Background="{StaticResource BackgroundDarkBrush}">
-                    <Grid>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto"/>
-                            <RowDefinition Height="*"/>
-                        </Grid.RowDefinitions>
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <ScrollViewer.Resources>
+                            <Style TargetType="ScrollBar" BasedOn="{StaticResource ModernScrollBar}"/>
+                        </ScrollViewer.Resources>
+                        <StackPanel Margin="20,22,20,20" MaxWidth="420">
 
-                        <!-- Login Form - Responsive -->
-                        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
-                        <Grid VerticalAlignment="Center">
-                            <Border Background="{StaticResource BackgroundLightBrush}" 
-                        BorderBrush="{StaticResource BorderLightBrush}" BorderThickness="1"
-                        CornerRadius="8" Padding="25,30" 
-                        Margin="50,0,50,40"
-                        MaxWidth="350">
+                            <!-- Intro -->
+                            <Border Width="44" Height="44" CornerRadius="12" Background="{StaticResource AccentGradientBrush}" HorizontalAlignment="Left">
+                                <TextBlock Text="&#xE945;" FontFamily="{StaticResource IconFont}" FontSize="20" Foreground="White"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <TextBlock Text="Connect your AI" FontSize="20" FontWeight="SemiBold" Margin="0,14,0,4"/>
+                            <TextBlock TextWrapping="Wrap" FontSize="12.5" Foreground="{StaticResource TextSecondaryBrush}" LineHeight="18"
+                                       Text="Yok-AI answers with the AI you already have. Your keys stay on this PC, encrypted, and are only sent to the provider you pick."/>
+
+                            <!-- AI card -->
+                            <TextBlock Text="AI PROVIDER" Style="{StaticResource SectionTitle}" Margin="2,22,0,8"/>
+                            <Border Background="{StaticResource BackgroundLightBrush}" BorderBrush="{StaticResource BorderDarkBrush}"
+                                    BorderThickness="1" CornerRadius="12" Padding="16,16,16,4">
                                 <StackPanel>
-                                    <StackPanel.Resources>
-                                        <Style TargetType="{x:Type TextBox}">
-                                            <Setter Property="Background" Value="{StaticResource BackgroundDarkBrush}"/>
-                                            <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
-                                            <Setter Property="BorderBrush" Value="{StaticResource BorderDarkBrush}"/>
-                                            <Setter Property="BorderThickness" Value="1"/>
-                                            <Setter Property="Height" Value="34"/>
-                                            <Setter Property="Margin" Value="0,0,0,12"/>
-                                            <Setter Property="FontSize" Value="13"/>
-                                            <Setter Property="Padding" Value="8,0"/>
-                                            <Setter Property="VerticalContentAlignment" Value="Center"/>
-                                            <Setter Property="Template">
-                                                <Setter.Value>
-                                                    <ControlTemplate TargetType="{x:Type TextBox}">
-                                                        <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                                                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="4">
-                                                            <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}" VerticalAlignment="Center"/>
-                                                        </Border>
-                                                    </ControlTemplate>
-                                                </Setter.Value>
-                                            </Setter>
-                                        </Style>
-                                        <Style TargetType="{x:Type PasswordBox}">
-                                            <Setter Property="Background" Value="{StaticResource BackgroundDarkBrush}"/>
-                                            <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
-                                            <Setter Property="BorderBrush" Value="{StaticResource BorderDarkBrush}"/>
-                                            <Setter Property="BorderThickness" Value="1"/>
-                                            <Setter Property="Height" Value="34"/>
-                                            <Setter Property="Margin" Value="0,0,0,12"/>
-                                            <Setter Property="FontSize" Value="13"/>
-                                            <Setter Property="Padding" Value="8,0"/>
-                                            <Setter Property="VerticalContentAlignment" Value="Center"/>
-                                            <Setter Property="Template">
-                                                <Setter.Value>
-                                                    <ControlTemplate TargetType="{x:Type PasswordBox}">
-                                                        <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                                                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="4">
-                                                            <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}" VerticalAlignment="Center"/>
-                                                        </Border>
-                                                    </ControlTemplate>
-                                                </Setter.Value>
-                                            </Setter>
-                                        </Style>
-                                        <Style x:Key="FieldLabel" TargetType="{x:Type TextBlock}">
-                                            <Setter Property="FontSize" Value="12"/>
-                                            <Setter Property="FontWeight" Value="Medium"/>
-                                            <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
-                                            <Setter Property="Margin" Value="0,0,0,4"/>
-                                        </Style>
-                                    </StackPanel.Resources>
-
-                                    <TextBlock Text="AI provider" Style="{StaticResource FieldLabel}"/>
-                                    <ComboBox x:Name="ProviderComboBox" Height="34" Margin="0,0,0,12" FontSize="13"
+                                    <TextBlock Text="Provider" Style="{StaticResource FieldLabel}"/>
+                                    <ComboBox x:Name="ProviderComboBox" Margin="0,0,0,14"
                                               SelectionChanged="ProviderComboBox_SelectionChanged"/>
 
                                     <TextBlock x:Name="ApiKeyLabel" Text="API key" Style="{StaticResource FieldLabel}"/>
-                                    <PasswordBox x:Name="ApiKeyBox" Cursor="Arrow"/>
+                                    <PasswordBox x:Name="ApiKeyBox" Style="{StaticResource FieldPasswordBoxStyle}" Cursor="Arrow"/>
 
                                     <TextBlock x:Name="BaseUrlLabel" Text="Server address (Base URL)" Style="{StaticResource FieldLabel}"/>
-                                    <TextBox x:Name="BaseUrlTextBox" Cursor="Arrow"/>
+                                    <TextBox x:Name="BaseUrlTextBox" Style="{StaticResource FieldTextBoxStyle}" Cursor="Arrow"/>
 
-                                    <TextBlock Text="Model (leave empty for the default)" Style="{StaticResource FieldLabel}"/>
-                                    <TextBox x:Name="ModelTextBox" Cursor="Arrow"/>
+                                    <TextBlock Text="Model" Style="{StaticResource FieldLabel}"/>
+                                    <Grid>
+                                        <TextBox x:Name="ModelTextBox" Style="{StaticResource FieldTextBoxStyle}" Cursor="Arrow"/>
+                                        <TextBlock Text="Leave empty to use the default" FontSize="13" Foreground="{StaticResource TextMutedBrush}"
+                                                   Margin="13,0,0,14" VerticalAlignment="Center" IsHitTestVisible="False">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding Text, ElementName=ModelTextBox}" Value="">
+                                                            <Setter Property="Visibility" Value="Visible"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </Grid>
 
-                                    <TextBlock Text="Azure Speech key (optional: leave empty to use free, offline Windows speech)" Style="{StaticResource FieldLabel}" TextWrapping="Wrap"/>
-                                    <PasswordBox x:Name="AzureKeyBox" Cursor="Arrow"/>
-
-                                    <TextBlock Text="Azure Speech region (only with an Azure key)" Style="{StaticResource FieldLabel}"/>
-                                    <TextBox x:Name="AzureRegionTextBox" Cursor="Arrow"/>
-
-                                    <TextBlock x:Name="ProviderHintText" TextWrapping="Wrap" FontSize="11" Margin="0,0,0,12"
+                                    <TextBlock x:Name="ProviderHintText" TextWrapping="Wrap" FontSize="11.5" Margin="0,0,0,14" LineHeight="16"
                                                Foreground="{StaticResource TextSecondaryBrush}"/>
 
                                     <!-- Claude Code sign-in: status and a button that signs in through the browser -->
-                                    <StackPanel x:Name="ClaudeSignInPanel" Margin="0,0,0,12" Visibility="Collapsed">
-                                        <TextBlock x:Name="ClaudeSignInStatusText" TextWrapping="Wrap" FontSize="12" Margin="0,0,0,6"
-                                                   Foreground="{StaticResource TextPrimaryBrush}"/>
-                                        <Button x:Name="ClaudeSignInButton" Content="Sign in to Claude"
-                                                Style="{StaticResource SmallActionButtonStyle}"
-                                                ToolTip="Opens your browser to sign in. Best done before your meeting."
-                                                Click="ClaudeSignInButton_Click"/>
-                                    </StackPanel>
-
-                                    <!-- Status Text -->
-                                    <TextBlock x:Name="LoginStatusText" Foreground="{StaticResource WarningRedBrush}" 
-                                   TextAlignment="Center" TextWrapping="Wrap" Margin="0,0,0,25" 
-                                   FontSize="14" Height="30" Visibility="Collapsed"/>
-
-                                    <!-- Login Button -->
-                                    <Button x:Name="LoginButton" Content="SAVE" 
-                                Background="{StaticResource AccentBlueBrush}"
-                                Foreground="{StaticResource TextPrimaryBrush}"
-                                FontWeight="Bold"
-                                Height="45" 
-                                MinWidth="170"
-                                MaxWidth="250"
-                                Click="LoginButton_Click"
-                                HorizontalAlignment="Center">
-                                        <Button.Resources>
-                                            <Style TargetType="Button" BasedOn="{StaticResource ModernButtonStyle}">
-                                                <Setter Property="Template">
-                                                    <Setter.Value>
-                                                        <ControlTemplate TargetType="Button">
-                                                            <Border Background="{TemplateBinding Background}"
-                                                    BorderBrush="{TemplateBinding BorderBrush}"
-                                                    BorderThickness="{TemplateBinding BorderThickness}"
-                                                    CornerRadius="22">
-                                                                <ContentPresenter HorizontalAlignment="Center" 
-                                                                  VerticalAlignment="Center"
-                                                                  Margin="{TemplateBinding Padding}"/>
-                                                            </Border>
-                                                            <ControlTemplate.Triggers>
-                                                                <Trigger Property="IsMouseOver" Value="True">
-                                                                    <Setter Property="Background" Value="{StaticResource AccentBlueDarkBrush}"/>
-                                                                </Trigger>
-                                                                <Trigger Property="IsPressed" Value="True">
-                                                                    <Setter Property="Background" Value="{StaticResource AccentBlueDarkBrush}"/>
-                                                                    <Setter Property="Opacity" Value="0.8"/>
-                                                                </Trigger>
-                                                            </ControlTemplate.Triggers>
-                                                        </ControlTemplate>
-                                                    </Setter.Value>
-                                                </Setter>
-                                            </Style>
-                                        </Button.Resources>
-                                    </Button>
+                                    <Border x:Name="ClaudeSignInPanel" Margin="0,0,0,14" Visibility="Collapsed"
+                                            Background="{StaticResource BackgroundDarkBrush}" CornerRadius="10" Padding="12,10"
+                                            BorderBrush="{StaticResource BorderDarkBrush}" BorderThickness="1">
+                                        <StackPanel>
+                                            <TextBlock x:Name="ClaudeSignInStatusText" TextWrapping="Wrap" FontSize="12" Margin="0,0,0,8"
+                                                       Foreground="{StaticResource TextPrimaryBrush}"/>
+                                            <Button x:Name="ClaudeSignInButton" Content="Sign in to Claude"
+                                                    Style="{StaticResource SmallActionButtonStyle}"
+                                                    ToolTip="Opens your browser to sign in. Best done before your meeting."
+                                                    Click="ClaudeSignInButton_Click"/>
+                                        </StackPanel>
+                                    </Border>
                                 </StackPanel>
                             </Border>
-                        </Grid>
-                        </ScrollViewer>
-                    </Grid>
+
+                            <!-- Speech card -->
+                            <TextBlock Text="LIVE TRANSCRIPT (OPTIONAL)" Style="{StaticResource SectionTitle}" Margin="2,20,0,8"/>
+                            <Border Background="{StaticResource BackgroundLightBrush}" BorderBrush="{StaticResource BorderDarkBrush}"
+                                    BorderThickness="1" CornerRadius="12" Padding="16,14,16,4">
+                                <StackPanel>
+                                    <TextBlock TextWrapping="Wrap" FontSize="11.5" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,12" LineHeight="16"
+                                               Text="Leave these empty to use free, offline Windows speech. Add an Azure Speech key for more accurate transcripts."/>
+                                    <TextBlock Text="Azure Speech key" Style="{StaticResource FieldLabel}"/>
+                                    <PasswordBox x:Name="AzureKeyBox" Style="{StaticResource FieldPasswordBoxStyle}" Cursor="Arrow"/>
+                                    <TextBlock Text="Azure Speech region" Style="{StaticResource FieldLabel}"/>
+                                    <Grid>
+                                        <TextBox x:Name="AzureRegionTextBox" Style="{StaticResource FieldTextBoxStyle}" Cursor="Arrow"/>
+                                        <TextBlock Text="For example: eastus" FontSize="13" Foreground="{StaticResource TextMutedBrush}"
+                                                   Margin="13,0,0,14" VerticalAlignment="Center" IsHitTestVisible="False">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding Text, ElementName=AzureRegionTextBox}" Value="">
+                                                            <Setter Property="Visibility" Value="Visible"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Error from saving -->
+                            <TextBlock x:Name="LoginStatusText" Foreground="{StaticResource WarningRedBrush}"
+                                       TextWrapping="Wrap" Margin="2,16,2,0" FontSize="12.5" Visibility="Collapsed"/>
+
+                            <Button x:Name="LoginButton" Content="Save and start" Style="{StaticResource PrimaryButtonStyle}"
+                                    Margin="0,18,0,0" HorizontalAlignment="Stretch" Click="LoginButton_Click"/>
+                        </StackPanel>
+                    </ScrollViewer>
                 </Border>
 
                 <!-- Footer -->
-                <Border Grid.Row="2" Background="{StaticResource BackgroundMediumBrush}" Height="30">
-                    <Grid>
-                        <TextBlock x:Name="LoginVersionText" Text="v1.0" FontSize="11" 
-                       Foreground="{StaticResource TextSecondaryBrush}"
-                       HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,15,0"/>
+                <Border Grid.Row="2" Background="{StaticResource BackgroundMediumBrush}" CornerRadius="0,0,11,11"
+                        BorderBrush="{StaticResource BorderDarkBrush}" BorderThickness="0,1,0,0" Height="32">
+                    <Grid Margin="14,0">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="&#xE72E;" FontFamily="{StaticResource IconFont}" FontSize="11"
+                                       Foreground="{StaticResource SuccessGreenBrush}" VerticalAlignment="Center"/>
+                            <TextBlock Text="No accounts, no servers, no tracking" FontSize="11" Margin="6,0,0,0"
+                                       Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center"/>
+                        </StackPanel>
+                        <TextBlock x:Name="LoginVersionText" Text="v1.0" FontSize="11"
+                                   Foreground="{StaticResource TextMutedBrush}"
+                                   HorizontalAlignment="Right" VerticalAlignment="Center"/>
                     </Grid>
                 </Border>
             </Grid>
-            
-            <!-- Header Bar -->
-            <Grid Grid.Row="0" Background="{StaticResource BackgroundMediumBrush}" MouseDown="TitleBar_MouseDown">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="Auto"/>
-                </Grid.ColumnDefinitions>
 
-                <StackPanel Orientation="Horizontal" Margin="10,8">
-                    <Image Width="18" Height="18" Source="/Resources/32x32.ico">
-                        <Image.Effect>
-                            <DropShadowEffect ShadowDepth="0" BlurRadius="10" Color="#0078D7" Opacity="0.7"/>
-                        </Image.Effect>
-                    </Image>
+            <!-- ======================================================
+                 TITLE BAR
+                 ====================================================== -->
+            <Border Grid.Row="0" Background="{StaticResource BackgroundMediumBrush}" CornerRadius="11,11,0,0"
+                    MouseDown="TitleBar_MouseDown" Height="44">
+                <Grid Margin="14,0,8,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
 
-                    <TextBlock Text="Yok-AI: The Private AI Assistant" FontWeight="Medium" Margin="8,0,0,0" 
-                               VerticalAlignment="Center" Foreground="{StaticResource TextPrimaryBrush}"/>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Image Width="18" Height="18" Source="/Resources/32x32.ico"/>
+                        <TextBlock Text="Yok-AI" FontWeight="SemiBold" FontSize="13" Margin="8,0,10,0" VerticalAlignment="Center"/>
 
-                    <Border Background="#333333" CornerRadius="10" Margin="10,0,0,0" Padding="8,2">
-                        <StackPanel Orientation="Horizontal">
-                            <Ellipse Width="6" Height="6" Fill="{StaticResource SuccessGreenBrush}" Margin="0,0,5,0"/>
-                            <TextBlock Text="Active" FontSize="10" Foreground="#A3E9A4"/>
-                        </StackPanel>
-                    </Border>
-                    <Border x:Name="ContextActiveIndicator" 
-                            Background="#333333" CornerRadius="10" 
-                            Margin="10,0,0,0" Padding="8,2"
-                            Visibility="Collapsed">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="📋" FontSize="10" Margin="0,0,5,0"/>
-                            <TextBlock Text="Context Active" FontSize="10" Foreground="#A3E9A4"/>
-                        </StackPanel>
-                    </Border>
-                    <Border x:Name="ClickThroughIndicator"
-                            Background="#3A2E10" CornerRadius="10"
-                            Margin="10,0,0,0" Padding="8,2"
-                            Visibility="Collapsed">
-                        <TextBlock Text="Click-through · Ctrl+Alt+T to use" FontSize="10" Foreground="#F5C26B"/>
-                    </Border>
-                </StackPanel>
-
-                <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="0,5,10,5">
-                    <Button x:Name="TranscriptToggleButton" Width="20" Height="20" Margin="0,0,5,0"
-                            Background="Transparent" BorderThickness="0"
-                            Content="📝" Foreground="{StaticResource AccentBlueBrush}"
-                            Click="TranscriptToggleButton_Click" ToolTip="Hide Live Transcript"
-                            Cursor="Arrow"/>
-
-                    <Button x:Name="ClickThroughButton" Width="20" Height="20" Margin="0,0,5,0"
-                            Background="Transparent" BorderThickness="0" 
-                            Content="🖱" Foreground="{StaticResource TextSecondaryBrush}"
-                            Click="ClickThroughButton_Click"
-                            ToolTip="Click-through: the mouse passes to the window behind (Ctrl+Alt+T)"
-                            Cursor="Arrow"/>
-
-                    <Button x:Name="KeyboardToggleButton" Width="20" Height="20" Margin="0,0,5,0"
-                            Background="Transparent" BorderThickness="0"
-                            Content="⌨" Foreground="{StaticResource TextSecondaryBrush}"
-                            Click="KeyboardToggleButton_Click" ToolTip="Show on-screen keyboard"
-                            Cursor="Arrow"/>
-
-                    <Button x:Name="AutoSendScreenshotButton" Width="20" Height="20" Margin="0,0,5,0"
-                            Background="Transparent" BorderThickness="0"
-                            Content="⚡" Foreground="{StaticResource TextSecondaryBrush}"
-                            Click="AutoSendScreenshotButton_Click"
-                            ToolTip="Auto-send screenshots: OFF (click Send after taking a screenshot)"
-                            Cursor="Arrow"/>
-
-                    <Button x:Name="ContextButton" Width="20" Height="20" Margin="0,0,5,0"
-                            Background="Transparent" BorderThickness="0" 
-                            Content="📋" Foreground="{StaticResource TextSecondaryBrush}"
-                            Click="ContextButton_Click" ToolTip="Set Meeting Context"
-                            Cursor="Arrow"/>
-                    
-                    <!-- Add this after the ContextButton in the header StackPanel -->
-                    <Button x:Name="MemoryToggleButton" Width="20" Height="20" Margin="0,0,5,0"
-                            Background="Transparent" BorderThickness="0" 
-                            Content="🧠" Foreground="{StaticResource TextSecondaryBrush}"
-                            Click="MemoryToggleButton_Click" ToolTip="Toggle Chat Memory"
-                            Cursor="Arrow"/>
-                    
-                    <Button x:Name="HelpButton" Width="20" Height="20" Margin="0,0,5,0"
-                            Background="Transparent" BorderThickness="0" 
-                            Content="?" Foreground="{StaticResource TextSecondaryBrush}"
-                            Click="HelpButton_Click" ToolTip="Show Keyboard Shortcuts"
-                            Cursor="Arrow"/>
-
-                    <Button x:Name="MinimizeButton" Width="20" Height="20" Margin="0,0,5,0"
-                            Background="Transparent" BorderThickness="0" 
-                            Content="−" Foreground="{StaticResource TextSecondaryBrush}"
-                            Click="MinimizeButton_Click"
-                            Cursor="Arrow"/>
-
-                    <Button x:Name="CloseButton" Style="{StaticResource CloseButtonStyle}" Width="20" Height="20"
-                            Content="×" Foreground="{StaticResource TextPrimaryBrush}"
-                            Click="CloseButton_Click"
-                            Cursor="Arrow"/>
-                </StackPanel>
-            </Grid>
-
-            <!-- Shortcuts Help Panel -->
-            <Border x:Name="ShortcutsPanel" Grid.Row="1" Background="{StaticResource BackgroundMediumBrush}" 
-                    BorderBrush="{StaticResource BorderDarkBrush}" BorderThickness="0,0,0,1"
-                    Visibility="Collapsed" Padding="12,8">
-                <StackPanel>
-                    <TextBlock Text="Keyboard Shortcuts" FontWeight="SemiBold" Foreground="{StaticResource AccentBlueBrush}" 
-                               Margin="0,0,0,5" FontSize="12"/>
-
-                    <Grid Margin="0,3,0,0">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="*"/>
-                        </Grid.ColumnDefinitions>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto"/>
-                            <RowDefinition Height="Auto"/>
-                            <RowDefinition Height="Auto"/>
-                            <RowDefinition Height="Auto"/>
-                        </Grid.RowDefinitions>
-
-                        <Border Grid.Row="0" Grid.Column="0" Margin="0,2,5,2" Background="#222222" Padding="5,3">
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="Auto"/>
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Text="Ctrl+Alt+Y" FontSize="11" Foreground="{StaticResource TextPrimaryBrush}"/>
-                                <TextBlock Grid.Column="1" Text="Show / Hide" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}"/>
-                            </Grid>
-                        </Border>
-                        <Border Grid.Row="1" Grid.Column="0" Margin="0,2,5,2" Background="#222222" Padding="5,3">
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="Auto"/>
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Text="Ctrl+Alt+C" FontSize="11" Foreground="{StaticResource TextPrimaryBrush}"/>
-                                <TextBlock Grid.Column="1" Text="Screenshot" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}"/>
-                            </Grid>
-                        </Border>
-                        <Border Grid.Row="2" Grid.Column="0" Margin="0,2,5,2" Background="#222222" Padding="5,3">
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="Auto"/>
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Text="Ctrl+Alt+T" FontSize="11" Foreground="{StaticResource TextPrimaryBrush}"/>
-                                <TextBlock Grid.Column="1" Text="Click-through" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}"/>
-                            </Grid>
-                        </Border>
-                        <Border Grid.Row="0" Grid.Column="1" Margin="5,2,0,2" Background="#222222" Padding="5,3">
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="Auto"/>
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Text="Ctrl+Alt+X" FontSize="11" Foreground="{StaticResource TextPrimaryBrush}"/>
-                                <TextBlock Grid.Column="1" Text="Emergency Exit" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}"/>
-                            </Grid>
-                        </Border>
-                        <Border Grid.Row="1" Grid.Column="1" Margin="5,2,0,2" Background="#222222" Padding="5,3">
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="Auto"/>
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Text="Ctrl+Alt+K" FontSize="11" Foreground="{StaticResource TextPrimaryBrush}"/>
-                                <TextBlock Grid.Column="1" Text="Hide Keystrokes" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}"/>
-                            </Grid>
-                        </Border>
-                    </Grid>
-                </StackPanel>
-            </Border>
-
-            <!-- Replace the entire MeetingContextPanel with this code -->
-            <Border x:Name="MeetingContextPanel" Grid.Row="1" Background="{StaticResource BackgroundMediumBrush}" 
-              BorderBrush="{StaticResource BorderDarkBrush}" BorderThickness="0,0,0,1"
-              Visibility="Collapsed" Padding="12,8">
-                        <Grid>
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto"/>
-                                <!-- Row 0: Title -->
-                                <RowDefinition Height="Auto"/>
-                                <!-- Row 1: Audio prompt label -->
-                                <RowDefinition Height="Auto"/>
-                                <!-- Row 2: Audio prompt input -->
-                                <RowDefinition Height="Auto"/>
-                                <!-- Row 3: Screenshot prompt label -->
-                                <RowDefinition Height="Auto"/>
-                                <!-- Row 4: Screenshot prompt input -->
-                                <RowDefinition Height="Auto"/>
-                                <!-- Row 5: Selection prompt label -->
-                                <RowDefinition Height="Auto"/>
-                                <!-- Row 6: Selection prompt input -->
-                                <RowDefinition Height="Auto"/>
-                                <!-- Row 7: Buttons -->
-                            </Grid.RowDefinitions>
-
-                    <!-- Title (Row 0) -->
-                            <TextBlock Text="Default Prompts" Grid.Row="0" FontWeight="SemiBold" 
-                           Foreground="{StaticResource AccentBlueBrush}" 
-                           Margin="0,0,0,8" FontSize="12"/>
-
-                            <!-- Audio Prompt Label (Row 1) -->
-                            <TextBlock Text="Default prompt for transcribed messages:" 
-                           Grid.Row="1"
-                           FontSize="11" Margin="0,0,0,5" 
-                           Foreground="{StaticResource TextSecondaryBrush}"/>
-
-                            <!-- Audio Prompt Input (Row 2) -->
-                            <TextBox x:Name="AudioPromptTextBox" 
-                             Grid.Row="2"
-                             Style="{StaticResource ModernTextBoxStyle}"
-                             Height="80" 
-                             TextWrapping="Wrap"
-                             AcceptsReturn="True"
-                             VerticalScrollBarVisibility="Auto" 
-                             Margin="0,0,0,10"
-                             FontSize="11"
-                             Cursor="Arrow"/>
-
-                            <!-- Screenshot Prompt Label (Row 3) -->
-                            <TextBlock Text="Default prompt for screenshot messages:" 
-                           Grid.Row="3"
-                           FontSize="11" Margin="0,0,0,5" 
-                           Foreground="{StaticResource TextSecondaryBrush}"/>
-
-                            <!-- Screenshot Prompt Input (Row 4) -->
-                            <TextBox x:Name="ScreenshotPromptTextBox" 
-                             Grid.Row="4"
-                             Style="{StaticResource ModernTextBoxStyle}"
-                             Height="80" 
-                             TextWrapping="Wrap"
-                             AcceptsReturn="True"
-                             VerticalScrollBarVisibility="Auto" 
-                             Margin="0,0,0,10"
-                             FontSize="11"
-                             Cursor="Arrow"/>
-
-                    <!-- Selection Prompt Label (Row 5) -->
-                    <TextBlock Text="Default prompt for manually selected text:" 
-                       Grid.Row="5"
-                       FontSize="11" Margin="0,0,0,5" 
-                       Foreground="{StaticResource TextSecondaryBrush}"/>
-
-                    <!-- Selection Prompt Input (Row 6) -->
-                    <TextBox x:Name="SelectionPromptTextBox" 
-                        Grid.Row="6"
-                        Style="{StaticResource ModernTextBoxStyle}"
-                        Height="80" 
-                        TextWrapping="Wrap"
-                        AcceptsReturn="True"
-                        VerticalScrollBarVisibility="Auto" 
-                        Margin="0,0,0,10"
-                        FontSize="11"
-                        Cursor="Arrow"/>
-                            
-                    <!-- Buttons (Row 7) -->
-                            <StackPanel Grid.Row="7" Orientation="Horizontal" HorizontalAlignment="Right">
-                                <Button x:Name="CancelContextButton" 
-                            Content="Cancel" 
-                            Style="{StaticResource ModernButtonStyle}"
-                            Padding="10,3" 
-                            Margin="0,0,5,0"
-                            FontSize="11"
-                            Click="CancelContextButton_Click"
-                                        Cursor="Arrow"/>
-
-                                <Button x:Name="SaveContextButton" 
-                            Content="Save Settings" 
-                            Style="{StaticResource ModernButtonStyle}"
-                            Background="{StaticResource AccentBlueBrush}"
-                            Padding="10,3" 
-                            FontSize="11"
-                            Click="SaveContextButton_Click"
-                                        Cursor="Arrow"/>
+                        <!-- Capture-hiding state (text changed from code in screenshot mode) -->
+                        <Border x:Name="StealthStatusPill" Background="#1A9AA1AE" CornerRadius="10" Padding="8,3" VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal">
+                                <Ellipse x:Name="StealthStatusDot" Width="6" Height="6" Fill="{StaticResource TextSecondaryBrush}" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="StealthStatusText" Text="Checking" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}"/>
                             </StackPanel>
-                        </Grid>
-                    </Border>
-            <!-- Control Panel - Empty for now -->
-            <Border Grid.Row="2" Background="{StaticResource BackgroundMediumBrush}" 
-                 Padding="0" Height="0" Visibility="Collapsed">
+                        </Border>
+
+                        <Border x:Name="ContextActiveIndicator" Background="{StaticResource AccentSoftBrush}" CornerRadius="10"
+                                Margin="6,0,0,0" Padding="8,3" VerticalAlignment="Center" Visibility="Collapsed"
+                                ToolTip="Your own default prompts are in use">
+                            <TextBlock Text="Custom prompts" FontSize="10.5" FontWeight="SemiBold" Foreground="#B9B0FF"/>
+                        </Border>
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button x:Name="HelpButton" Style="{StaticResource IconButtonStyle}" Content="&#xE765;"
+                                Click="HelpButton_Click" ToolTip="Keyboard shortcuts"/>
+                        <Button x:Name="SettingsButton" Style="{StaticResource IconButtonStyle}" Content="&#xE713;"
+                                Click="SettingsButton_Click" ToolTip="Settings: AI provider, keys, speech"/>
+                        <Button x:Name="MinimizeButton" Style="{StaticResource IconButtonStyle}" Content="&#xE921;" FontSize="10"
+                                Click="MinimizeButton_Click" ToolTip="Hide (Ctrl+Alt+Y to bring it back)"/>
+                        <Button x:Name="CloseButton" Style="{StaticResource CloseButtonStyle}" Content="&#xE8BB;"
+                                Click="CloseButton_Click" ToolTip="Close Yok-AI"/>
+                    </StackPanel>
+                </Grid>
             </Border>
 
-            <!-- NEW: Always-visible Real-time Transcription Panel -->
-            <Border x:Name="RealtimeTranscriptionPanel" Grid.Row="3" Background="#1A1A2E" 
-        BorderBrush="{StaticResource BorderDarkBrush}" BorderThickness="0,0,0,1"
-        Visibility="Visible" Padding="10,8">
+            <!-- ======================================================
+                 TOOLBAR: features with a clear on/off look
+                 (code sets each button's Foreground: accent = on)
+                 ====================================================== -->
+            <Border Grid.Row="1" Background="{StaticResource BackgroundMediumBrush}"
+                    BorderBrush="{StaticResource BorderDarkBrush}" BorderThickness="0,0,0,1" Padding="12,2,6,4">
+                <WrapPanel>
+                    <Button x:Name="TranscriptToggleButton" Style="{StaticResource ChipButtonStyle}"
+                            Click="TranscriptToggleButton_Click" ToolTip="Hide Live Transcript">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE720;" Style="{StaticResource IconGlyph}" FontSize="12" Margin="0,0,6,0"/>
+                            <TextBlock Text="Transcript" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="ContextButton" Style="{StaticResource ChipButtonStyle}"
+                            Click="ContextButton_Click" ToolTip="Edit the default prompts sent with transcripts, screenshots and selected text">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE70F;" Style="{StaticResource IconGlyph}" FontSize="12" Margin="0,0,6,0"/>
+                            <TextBlock Text="Prompts" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="MemoryToggleButton" Style="{StaticResource ChipButtonStyle}"
+                            Click="MemoryToggleButton_Click" ToolTip="Toggle Chat Memory">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE81C;" Style="{StaticResource IconGlyph}" FontSize="12" Margin="0,0,6,0"/>
+                            <TextBlock Text="Memory" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="AutoSendScreenshotButton" Style="{StaticResource ChipButtonStyle}"
+                            Click="AutoSendScreenshotButton_Click"
+                            ToolTip="Auto-send screenshots: OFF (click Send after taking a screenshot)">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE945;" Style="{StaticResource IconGlyph}" FontSize="12" Margin="0,0,6,0"/>
+                            <TextBlock Text="Auto-send" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="KeyboardToggleButton" Style="{StaticResource ChipButtonStyle}"
+                            Click="KeyboardToggleButton_Click" ToolTip="Show on-screen keyboard">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE92E;" Style="{StaticResource IconGlyph}" FontSize="12" Margin="0,0,6,0"/>
+                            <TextBlock Text="Keyboard" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="ClickThroughButton" Style="{StaticResource ChipButtonStyle}"
+                            Click="ClickThroughButton_Click"
+                            ToolTip="Click-through: the mouse passes to the window behind (Ctrl+Alt+T)">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE962;" Style="{StaticResource IconGlyph}" FontSize="12" Margin="0,0,6,0"/>
+                            <TextBlock Text="Click-through" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+                </WrapPanel>
+            </Border>
+
+            <!-- ======================================================
+                 ROW 2: click-through banner, shortcuts, default prompts
+                 ====================================================== -->
+            <!-- Capped so the message box always stays on screen; scrolls when the prompts panel is open -->
+            <ScrollViewer Grid.Row="2" MaxHeight="250" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <ScrollViewer.Resources>
+                    <Style TargetType="ScrollBar" BasedOn="{StaticResource ModernScrollBar}"/>
+                </ScrollViewer.Resources>
+            <StackPanel>
+                <Border x:Name="ClickThroughIndicator" Background="#2A2210" BorderBrush="#5A4518" BorderThickness="0,0,0,1"
+                        Padding="14,7" Visibility="Collapsed">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE962;" FontFamily="{StaticResource IconFont}" FontSize="12"
+                                   Foreground="{StaticResource WarningAmberBrush}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                        <TextBlock FontSize="11.5" Foreground="{StaticResource WarningAmberBrush}" VerticalAlignment="Center">
+                            <Run Text="Click-through is on. Press" FontWeight="Normal"/>
+                            <Run Text="Ctrl+Alt+T" FontWeight="SemiBold"/>
+                            <Run Text="to use Yok-AI again."/>
+                        </TextBlock>
+                    </StackPanel>
+                </Border>
+
+                <!-- Keyboard shortcuts -->
+                <Border x:Name="ShortcutsPanel" Background="{StaticResource BackgroundMediumBrush}"
+                        BorderBrush="{StaticResource BorderDarkBrush}" BorderThickness="0,0,0,1"
+                        Visibility="Collapsed" Padding="14,10,14,8">
+                    <StackPanel>
+                        <TextBlock Text="KEYBOARD SHORTCUTS" Style="{StaticResource SectionTitle}" Margin="0,0,0,8"/>
+                        <UniformGrid Columns="2">
+                            <UniformGrid.Resources>
+                                <Style TargetType="DockPanel">
+                                    <Setter Property="Margin" Value="0,0,12,7"/>
+                                </Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="FontSize" Value="11.5"/>
+                                    <Setter Property="VerticalAlignment" Value="Center"/>
+                                    <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}"/>
+                                </Style>
+                            </UniformGrid.Resources>
+                            <DockPanel><Border Style="{StaticResource KeyCap}" Width="74"><TextBlock Text="Ctrl+Alt+Y" Foreground="{StaticResource TextPrimaryBrush}" FontSize="10.5"/></Border><TextBlock Text="Show / hide" Margin="8,0,0,0"/></DockPanel>
+                            <DockPanel><Border Style="{StaticResource KeyCap}" Width="74"><TextBlock Text="Ctrl+Alt+C" Foreground="{StaticResource TextPrimaryBrush}" FontSize="10.5"/></Border><TextBlock Text="Screenshot" Margin="8,0,0,0"/></DockPanel>
+                            <DockPanel><Border Style="{StaticResource KeyCap}" Width="74"><TextBlock Text="Ctrl+Alt+T" Foreground="{StaticResource TextPrimaryBrush}" FontSize="10.5"/></Border><TextBlock Text="Click-through" Margin="8,0,0,0"/></DockPanel>
+                            <DockPanel><Border Style="{StaticResource KeyCap}" Width="74"><TextBlock Text="Ctrl+Alt+K" Foreground="{StaticResource TextPrimaryBrush}" FontSize="10.5"/></Border><TextBlock Text="Hide keystrokes" Margin="8,0,0,0"/></DockPanel>
+                            <DockPanel><Border Style="{StaticResource KeyCap}" Width="74"><TextBlock Text="Ctrl+Alt+H" Foreground="{StaticResource TextPrimaryBrush}" FontSize="10.5"/></Border><TextBlock Text="Hide cursor" Margin="8,0,0,0"/></DockPanel>
+                            <DockPanel><Border Style="{StaticResource KeyCap}" Width="74"><TextBlock Text="Ctrl+Enter" Foreground="{StaticResource TextPrimaryBrush}" FontSize="10.5"/></Border><TextBlock Text="New line" Margin="8,0,0,0"/></DockPanel>
+                            <DockPanel><Border Style="{StaticResource KeyCap}" Width="74"><TextBlock Text="Esc" Foreground="{StaticResource TextPrimaryBrush}" FontSize="10.5"/></Border><TextBlock Text="Cancel reply / focus" Margin="8,0,0,0"/></DockPanel>
+                            <DockPanel><Border Style="{StaticResource KeyCap}" Width="74" BorderBrush="#5A2A2C"><TextBlock Text="Ctrl+Alt+X" Foreground="{StaticResource WarningRedBrush}" FontSize="10.5"/></Border><TextBlock Text="Emergency exit (wipes settings)" Margin="8,0,0,0" TextTrimming="CharacterEllipsis"/></DockPanel>
+                        </UniformGrid>
+                    </StackPanel>
+                </Border>
+
+                <!-- Default prompts -->
+                <Border x:Name="MeetingContextPanel" Background="{StaticResource BackgroundMediumBrush}"
+                        BorderBrush="{StaticResource BorderDarkBrush}" BorderThickness="0,0,0,1"
+                        Visibility="Collapsed" Padding="14,10,14,12">
+                    <StackPanel>
+                        <TextBlock Text="DEFAULT PROMPTS" Style="{StaticResource SectionTitle}" Margin="0,0,0,4"/>
+                        <TextBlock Text="Sent to the AI along with each kind of question. Tell it who you are and how you want answers."
+                                   TextWrapping="Wrap" FontSize="11.5" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,10"/>
+
+                        <TextBlock Text="For the live transcript" FontSize="11.5" FontWeight="SemiBold" Margin="0,0,0,5"/>
+                        <TextBox x:Name="AudioPromptTextBox" Style="{StaticResource ModernTextBoxStyle}" Height="56"
+                                 TextWrapping="Wrap" AcceptsReturn="True" VerticalScrollBarVisibility="Auto"
+                                 Margin="0,0,0,10" FontSize="11.5" VerticalContentAlignment="Top" Cursor="Arrow"/>
+
+                        <TextBlock Text="For screenshots" FontSize="11.5" FontWeight="SemiBold" Margin="0,0,0,5"/>
+                        <TextBox x:Name="ScreenshotPromptTextBox" Style="{StaticResource ModernTextBoxStyle}" Height="56"
+                                 TextWrapping="Wrap" AcceptsReturn="True" VerticalScrollBarVisibility="Auto"
+                                 Margin="0,0,0,10" FontSize="11.5" VerticalContentAlignment="Top" Cursor="Arrow"/>
+
+                        <TextBlock Text="For text you select" FontSize="11.5" FontWeight="SemiBold" Margin="0,0,0,5"/>
+                        <TextBox x:Name="SelectionPromptTextBox" Style="{StaticResource ModernTextBoxStyle}" Height="56"
+                                 TextWrapping="Wrap" AcceptsReturn="True" VerticalScrollBarVisibility="Auto"
+                                 Margin="0,0,0,12" FontSize="11.5" VerticalContentAlignment="Top" Cursor="Arrow"/>
+
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                            <Button x:Name="CancelContextButton" Content="Cancel" Style="{StaticResource ModernButtonStyle}"
+                                    FontSize="12" Height="32" Margin="0,0,8,0" Click="CancelContextButton_Click"/>
+                            <Button x:Name="SaveContextButton" Content="Save prompts" Style="{StaticResource PrimaryButtonStyle}"
+                                    FontSize="12" Height="32" Padding="14,0" Click="SaveContextButton_Click"/>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+            </ScrollViewer>
+
+            <!-- ======================================================
+                 LIVE TRANSCRIPT
+                 ====================================================== -->
+            <Border x:Name="RealtimeTranscriptionPanel" Grid.Row="3" Margin="10,10,10,0"
+                    Background="{StaticResource BackgroundMediumBrush}" BorderBrush="{StaticResource BorderDarkBrush}"
+                    BorderThickness="1" CornerRadius="12" Padding="12,10,12,8" Visibility="Visible">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
@@ -536,7 +392,7 @@
                         <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
 
-                    <!-- Enhanced Header with Toggle -->
+                    <!-- Header -->
                     <Grid Grid.Row="0" Margin="0,0,0,8">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
@@ -544,85 +400,56 @@
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
 
-                        <!-- Left side: Title and Status -->
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <TextBlock Text="Live Meeting Transcription" FontSize="14" FontWeight="SemiBold" 
-                          Foreground="{StaticResource AccentBlueBrush}" Margin="0,0,15,0"/>
-
-                            <!-- Status Indicator -->
-                            <Border x:Name="TranscriptionStatusIndicator" Background="#333333" 
-                        CornerRadius="12" Padding="8,4" VerticalAlignment="Center">
+                            <TextBlock Text="Live transcript" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                            <Border x:Name="TranscriptionStatusIndicator" Background="{StaticResource BackgroundLightBrush}"
+                                    CornerRadius="10" Padding="8,3" VerticalAlignment="Center">
                                 <StackPanel Orientation="Horizontal">
-                                    <Ellipse x:Name="TranscriptionStatusDot" Width="8" Height="8" 
-                                Fill="Gray" Margin="0,0,6,0" VerticalAlignment="Center"/>
-                                    <TextBlock x:Name="TranscriptionStatusText" Text="Disabled" 
-                                  FontSize="11" Foreground="#B3B3B3"/>
+                                    <Ellipse x:Name="TranscriptionStatusDot" Width="7" Height="7" Fill="Gray" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                                    <TextBlock x:Name="TranscriptionStatusText" Text="Disabled" FontSize="10.5" Foreground="{StaticResource TextSecondaryBrush}"/>
                                 </StackPanel>
                             </Border>
                         </StackPanel>
 
-                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" 
-                           Margin="15,0">
-                                            <TextBlock x:Name="TranscriptionWordCountLabel" Text="0 words" FontSize="12" 
-                              Foreground="{StaticResource TextSecondaryBrush}" FontWeight="Medium"/>
-                        </StackPanel>
+                        <TextBlock x:Name="TranscriptionWordCountLabel" Grid.Column="1" Text="0 words" FontSize="11"
+                                   Foreground="{StaticResource TextMutedBrush}" VerticalAlignment="Center" Margin="10,0,12,0"/>
 
-                        <!-- Right side: Toggle Switch -->
-                        <Grid Grid.Column="2" VerticalAlignment="Center">
-                            <Border x:Name="ToggleBackground" Background="#404040" 
-                                CornerRadius="15" Width="50" Height="30" 
-                                BorderBrush="#555555" BorderThickness="1"
-                                Cursor="Arrow" MouseLeftButtonDown="TranscriptionToggle_Click">
-                                <Border.Effect>
-                                    <DropShadowEffect ShadowDepth="1" BlurRadius="3" 
-                                         Opacity="0.3" Color="Black"/>
-                                </Border.Effect>
-                            </Border>
-
-                            <!-- Toggle Slider -->
-                            <Ellipse x:Name="ToggleSlider" Width="22" Height="22" 
-                            Fill="#666666" HorizontalAlignment="Left" 
-                            Margin="4,0,0,0" VerticalAlignment="Center"
-                            Cursor="Arrow" MouseLeftButtonDown="TranscriptionToggle_Click">
-                                <Ellipse.Effect>
-                                    <DropShadowEffect ShadowDepth="1" BlurRadius="2" 
-                                         Opacity="0.4" Color="Black"/>
-                                </Ellipse.Effect>
-                            </Ellipse>
-
-                            <!-- Toggle Icon -->
-                            <TextBlock x:Name="ToggleIcon" Text="🎤" FontSize="10" 
-                              HorizontalAlignment="Left" VerticalAlignment="Center"
-                              Margin="8,0,0,0" Foreground="#999999"
-                              Cursor="Arrow" MouseLeftButtonDown="TranscriptionToggle_Click"/>
+                        <!-- On/off switch (state drawn from code in UpdateTranscriptionToggleUI) -->
+                        <Grid Grid.Column="2" VerticalAlignment="Center" Cursor="Arrow"
+                              ToolTip="Turn live transcription on or off">
+                            <Border x:Name="ToggleBackground" Background="{StaticResource BorderLightBrush}"
+                                    CornerRadius="11" Width="40" Height="22"
+                                    MouseLeftButtonDown="TranscriptionToggle_Click"/>
+                            <Ellipse x:Name="ToggleSlider" Width="16" Height="16" Fill="{StaticResource TextSecondaryBrush}"
+                                     HorizontalAlignment="Left" Margin="3,0,0,0" VerticalAlignment="Center"
+                                     MouseLeftButtonDown="TranscriptionToggle_Click"/>
+                            <!-- Kept for code that updates it; the switch itself shows the state. -->
+                            <TextBlock x:Name="ToggleIcon" Visibility="Collapsed"/>
                         </Grid>
                     </Grid>
 
-                    <!-- Transcription Display with Overlay -->
-                    <Grid Grid.Row="1" Margin="0,0,0,8">
-                        <!-- Background ScrollViewer with Custom Scrollbar -->
-                        <ScrollViewer x:Name="TranscriptionScrollViewer" 
-                              VerticalScrollBarVisibility="Auto" 
-                              Height="140" 
-                              Background="#0F0F23"
-                              ScrollViewer.CanContentScroll="False"
-                              ScrollViewer.PanningMode="VerticalOnly"
-                              ScrollViewer.PanningDeceleration="0.1"
-                              ScrollViewer.PanningRatio="0.5">
+                    <!-- Transcript text, with an "off" state on top -->
+                    <Grid Grid.Row="1" Margin="0,0,0,6">
+                        <ScrollViewer x:Name="TranscriptionScrollViewer"
+                                      VerticalScrollBarVisibility="Auto"
+                                      Height="118"
+                                      Background="{StaticResource BackgroundDarkBrush}"
+                                      ScrollViewer.CanContentScroll="False"
+                                      ScrollViewer.PanningMode="VerticalOnly"
+                                      ScrollViewer.PanningDeceleration="0.1"
+                                      ScrollViewer.PanningRatio="0.5">
                             <ScrollViewer.Resources>
                                 <Style TargetType="ScrollBar" BasedOn="{StaticResource ModernScrollBar}"/>
                             </ScrollViewer.Resources>
-
-                            <RichTextBox x:Name="RealtimeTranscriptionDisplay" 
-                                Background="Transparent"
-                                Foreground="{StaticResource TextPrimaryBrush}"
-                                BorderThickness="0"
-                                IsReadOnly="True"
-                                IsDocumentEnabled="True"
-                                FontFamily="Segoe UI"
-                                FontSize="11"
-                                Padding="12"
-                                Cursor="Arrow">
+                            <RichTextBox x:Name="RealtimeTranscriptionDisplay"
+                                         Background="Transparent"
+                                         Foreground="{StaticResource TextPrimaryBrush}"
+                                         BorderThickness="0"
+                                         IsReadOnly="True"
+                                         IsDocumentEnabled="True"
+                                         FontSize="11.5"
+                                         Padding="8"
+                                         Cursor="Arrow">
                                 <RichTextBox.Resources>
                                     <Style TargetType="{x:Type Paragraph}">
                                         <Setter Property="Margin" Value="0,3"/>
@@ -630,270 +457,234 @@
                                 </RichTextBox.Resources>
                                 <FlowDocument>
                                     <Paragraph>
-                                        <Run Text="Live transcription ready..." 
-                         Foreground="#666666" FontStyle="Italic"/>
+                                        <Run Text="Waiting for someone to speak..." Foreground="#6B7280" FontStyle="Italic"/>
                                     </Paragraph>
                                 </FlowDocument>
                             </RichTextBox>
                         </ScrollViewer>
-                        
 
-                        <!-- Disabled Overlay -->
-                        <Border x:Name="DisabledOverlay" Background="#000000" 
-                    Opacity="0.7" Visibility="Visible">
-                            <Grid>
-                                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                                    <TextBlock Text="🎤" FontSize="24" Foreground="#555555" 
-                                  HorizontalAlignment="Center" Margin="0,0,0,8"/>
-                                    <TextBlock Text="Transcription Disabled" FontSize="14" 
-                                  Foreground="#888888" HorizontalAlignment="Center"
-                                  FontWeight="Medium"/>
-                                    <TextBlock Text="Click toggle to enable" FontSize="11" 
-                                  Foreground="#666666" HorizontalAlignment="Center"
-                                  Margin="0,4,0,0" FontStyle="Italic"/>
-                                </StackPanel>
-                            </Grid>
+                        <Border x:Name="DisabledOverlay" Background="{StaticResource BackgroundDarkBrush}" CornerRadius="8"
+                                Visibility="Visible" Cursor="Arrow" MouseLeftButtonDown="TranscriptionToggle_Click">
+                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <Border Width="36" Height="36" CornerRadius="18" Background="{StaticResource AccentSoftBrush}" HorizontalAlignment="Center">
+                                    <TextBlock Text="&#xE720;" FontFamily="{StaticResource IconFont}" FontSize="15" Foreground="#B9B0FF"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Border>
+                                <TextBlock Text="Transcript is off" FontSize="12.5" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,8,0,2"/>
+                                <TextBlock Text="Turn it on to hear the call and get live suggestions" FontSize="11"
+                                           Foreground="{StaticResource TextSecondaryBrush}" HorizontalAlignment="Center"/>
+                            </StackPanel>
                         </Border>
                     </Grid>
 
-                    <!-- Simplified Controls - Remove Clear and Send to AI buttons -->
+                    <!-- Footer -->
                     <Grid Grid.Row="2">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
-
-                        <!-- Left side: Status info -->
-                        <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                            <TextBlock Text="📊" FontSize="12" VerticalAlignment="Center" Margin="0,0,8,0"
-                   Foreground="{StaticResource AccentBlueBrush}"/>
-                            <TextBlock x:Name="StreamingStatusText" Text="Ready" FontSize="11" 
-                   Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center"/>
-                        </StackPanel>
-
-                        <!-- Right side: Stylish export button -->
-                        <Button x:Name="ExportTranscriptionButton" 
-                            Grid.Column="1"
-                            Style="{StaticResource StylishExportButtonStyle}"
-                            Click="ExportTranscriptionButton_Click"
-                            ToolTip="Export Full Recording"
-                            VerticalAlignment="Center"
-                            Cursor="Arrow">
-                            <TextBlock Text="⬇️" FontSize="14" VerticalAlignment="Center"/>
-                        </Button>
+                        <TextBlock x:Name="StreamingStatusText" Text="Ready" FontSize="11" TextTrimming="CharacterEllipsis"
+                                   Foreground="{StaticResource TextMutedBrush}" VerticalAlignment="Center"/>
+                        <Button x:Name="ExportTranscriptionButton" Grid.Column="1"
+                                Style="{StaticResource StylishExportButtonStyle}"
+                                Click="ExportTranscriptionButton_Click"
+                                ToolTip="Export the full recording and transcript"
+                                Content="&#xE896;"/>
                     </Grid>
                 </Grid>
             </Border>
-            
-            <!-- Chat History Area -->
-            <!-- Chat History Area with Bubbles -->
-            <ScrollViewer x:Name="ChatScrollViewer" Grid.Row="4" 
-              Background="{StaticResource BackgroundDarkBrush}"
-              VerticalScrollBarVisibility="Auto"
-              HorizontalScrollBarVisibility="Disabled"
-              Padding="8"
-              Cursor="Arrow">
+
+            <!-- ======================================================
+                 CHAT
+                 ====================================================== -->
+            <ScrollViewer x:Name="ChatScrollViewer" Grid.Row="4"
+                          Background="{StaticResource BackgroundDarkBrush}"
+                          VerticalScrollBarVisibility="Auto"
+                          HorizontalScrollBarVisibility="Disabled"
+                          Padding="0,6,0,6"
+                          Cursor="Arrow">
                 <ScrollViewer.Resources>
                     <Style TargetType="ScrollBar" BasedOn="{StaticResource ModernScrollBar}"/>
-
-                    <!-- Message Text Style -->
-                    <Style x:Key="BubbleTextStyle" TargetType="TextBlock">
-                        <Setter Property="TextWrapping" Value="Wrap"/>
-                        <Setter Property="FontSize" Value="12"/>
-                        <Setter Property="LineHeight" Value="16"/>
-                    </Style>
-
-                    <!-- Sender Label Style -->
-                    <Style x:Key="SenderLabelStyle" TargetType="TextBlock">
-                        <Setter Property="FontSize" Value="10"/>
-                        <Setter Property="FontWeight" Value="SemiBold"/>
-                        <Setter Property="Margin" Value="0,0,0,2"/>
-                        <Setter Property="Opacity" Value="0.8"/>
-                    </Style>
-
                 </ScrollViewer.Resources>
 
                 <StackPanel x:Name="ChatBubbleContainer" Margin="0">
-                    <!-- Welcome message bubble -->
+                    <!-- Welcome card -->
                     <Border Style="{StaticResource SystemBubbleStyle}">
-                        <TextBlock Text="Welcome to Yok-AI! How can I help you today?" 
-                       Style="{StaticResource BubbleTextStyle}"
-                       Foreground="{StaticResource AccentBlueBrush}"
-                       TextAlignment="Center"/>
+                        <StackPanel>
+                            <TextBlock Text="Ready when you are" FontSize="15" FontWeight="SemiBold"/>
+                            <TextBlock x:Name="WelcomePrivacyText" Text="Ask anything below, or let Yok-AI look at your screen."
+                                       TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,4,0,12" LineHeight="17"/>
+                            <Grid>
+                                <Grid.Resources>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="FontSize" Value="12"/>
+                                        <Setter Property="VerticalAlignment" Value="Center"/>
+                                        <Setter Property="TextWrapping" Value="Wrap"/>
+                                        <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
+                                    </Style>
+                                </Grid.Resources>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="84"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+                                <Border Grid.Row="0" Style="{StaticResource KeyCap}" HorizontalAlignment="Left" Margin="0,0,0,8"><TextBlock Text="Ctrl+Alt+C" FontSize="10.5"/></Border>
+                                <TextBlock Grid.Row="0" Grid.Column="1" Text="Ask about what's on your screen" Margin="0,0,0,8"/>
+                                <Border Grid.Row="1" Style="{StaticResource KeyCap}" HorizontalAlignment="Left" Margin="0,0,0,8"><TextBlock Text="Enter" FontSize="10.5"/></Border>
+                                <TextBlock Grid.Row="1" Grid.Column="1" Text="Send a typed question" Margin="0,0,0,8"/>
+                                <Border Grid.Row="2" Style="{StaticResource KeyCap}" HorizontalAlignment="Left"><TextBlock Text="Ctrl+Alt+Y" FontSize="10.5"/></Border>
+                                <TextBlock Grid.Row="2" Grid.Column="1" Text="Hide or show Yok-AI instantly"/>
+                            </Grid>
+                        </StackPanel>
                     </Border>
                 </StackPanel>
             </ScrollViewer>
-            
-            <!-- Input Area -->
-            <Border Grid.Row="6" Background="{StaticResource BackgroundMediumBrush}" Padding="10,0,10,8">
+
+            <!-- ======================================================
+                 COMPOSER
+                 ====================================================== -->
+            <Border Grid.Row="6" Background="{StaticResource BackgroundDarkBrush}" Padding="10,4,10,10">
                 <Grid>
                     <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto"/>
-                        <!-- Reply Context Bar -->
-                        <RowDefinition Height="Auto"/>
-                        <!-- Thumbnail Preview Area -->
-                        <RowDefinition Height="*"/>
-                        <!-- Input Area -->
+                        <RowDefinition Height="Auto"/> <!-- Reply bar -->
+                        <RowDefinition Height="Auto"/> <!-- Screenshot thumbnails -->
+                        <RowDefinition Height="Auto"/> <!-- Message box -->
+                        <RowDefinition Height="Auto"/> <!-- On-screen keyboard -->
                     </Grid.RowDefinitions>
-                    <!-- Reply Context Bar (Hidden by default) -->
-                    <Border x:Name="ReplyContextBar" Grid.Row="0" 
-                Background="{StaticResource BackgroundLightBrush}"
-                BorderBrush="{StaticResource BorderLightBrush}"
-                BorderThickness="1"
-                CornerRadius="4,4,0,0"
-                Padding="12,8"
-                Margin="0,0,0,0"
-                Visibility="Collapsed">
+
+                    <!-- Replying to an answer -->
+                    <Border x:Name="ReplyContextBar" Grid.Row="0"
+                            Background="{StaticResource AccentSoftBrush}"
+                            BorderBrush="{StaticResource AccentBlueBrush}" BorderThickness="3,0,0,0"
+                            CornerRadius="8" Padding="10,6" Margin="0,0,0,6"
+                            Visibility="Collapsed">
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto"/>
                                 <ColumnDefinition Width="*"/>
                                 <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
-
-                            <!-- Reply Icon and Label -->
-                            <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                                <TextBlock Text="💬" FontSize="12" Margin="0,0,8,0"/>
-                                <TextBlock Text="Replying to:" FontSize="11" 
-                               Foreground="{StaticResource AccentBlueBrush}" 
-                               FontWeight="Medium"/>
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="&#xE97A;" FontFamily="{StaticResource IconFont}" FontSize="11" Foreground="#B9B0FF" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                                <TextBlock Text="Replying to" FontSize="11" FontWeight="SemiBold" Foreground="#B9B0FF" VerticalAlignment="Center"/>
                             </StackPanel>
-
-                            <!-- Message Preview -->
-                            <TextBlock x:Name="ReplyPreviewText" Grid.Column="1" 
-                           FontSize="11" Margin="8,0"
-                           Foreground="{StaticResource TextSecondaryBrush}"
-                           TextTrimming="CharacterEllipsis"
-                           VerticalAlignment="Center"/>
-
-                            <!-- Close Button -->
-                            <Button x:Name="CloseReplyButton" Grid.Column="2" 
-                        Style="{StaticResource CloseButtonStyle}" 
-                        Width="16" Height="16"
-                        Content="×" FontSize="10"
-                        Click="CloseReplyButton_Click"
-                        Cursor="Hand"/>
+                            <TextBlock x:Name="ReplyPreviewText" Grid.Column="1" FontSize="11" Margin="8,0"
+                                       Foreground="{StaticResource TextSecondaryBrush}"
+                                       TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                            <Button x:Name="CloseReplyButton" Grid.Column="2" Style="{StaticResource IconButtonStyle}"
+                                    Width="22" Height="22" FontSize="9" Content="&#xE8BB;" ToolTip="Cancel reply (Esc)"
+                                    Click="CloseReplyButton_Click"/>
                         </Grid>
                     </Border>
 
-                    <!-- Main Input Grid -->
-                    <!-- Replace existing ThumbnailPreviewArea with this enhanced version -->
-                    <Border x:Name="ThumbnailPreviewArea" Grid.Row="5" 
-                        Background="{StaticResource BackgroundLightBrush}"
-                        BorderBrush="{StaticResource BorderDarkBrush}"
-                        BorderThickness="0,0,0,1"
-                        Visibility="Collapsed"
-                        Padding="10,8">
+                    <!-- Screenshots waiting to be sent -->
+                    <Border x:Name="ThumbnailPreviewArea" Grid.Row="1"
+                            Background="{StaticResource BackgroundLightBrush}"
+                            BorderBrush="{StaticResource BorderDarkBrush}" BorderThickness="1"
+                            CornerRadius="10" Margin="0,0,0,6" Padding="8"
+                            Visibility="Collapsed">
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*"/>
                                 <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
-
-                            <!-- Thumbnails ScrollViewer -->
-                            <ScrollViewer x:Name="ThumbnailScrollViewer" 
-                              Grid.Column="0"
-                              HorizontalScrollBarVisibility="Auto" 
-                              VerticalScrollBarVisibility="Disabled"
-                              Height="80">
-                                <StackPanel x:Name="ThumbnailContainer" 
-                                Orientation="Horizontal" 
-                                HorizontalAlignment="Left"/>
+                            <ScrollViewer x:Name="ThumbnailScrollViewer" Grid.Column="0"
+                                          HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled"
+                                          Height="80">
+                                <ScrollViewer.Resources>
+                                    <Style TargetType="ScrollBar" BasedOn="{StaticResource ModernScrollBar}"/>
+                                </ScrollViewer.Resources>
+                                <StackPanel x:Name="ThumbnailContainer" Orientation="Horizontal" HorizontalAlignment="Left"/>
                             </ScrollViewer>
-
-                            <!-- Clear All Button -->
-                            <Button x:Name="ClearAllScreenshotsButton" 
-                            Grid.Column="1"
-                            Style="{StaticResource CloseButtonStyle}" 
-                            Width="24" Height="24"
-                            Content="×" 
-                            ToolTip="Clear all screenshots"
-                            Click="ClearAllScreenshotsButton_Click"
-                            VerticalAlignment="Top"
-                            Margin="5,0,0,0"/>
+                            <Button x:Name="ClearAllScreenshotsButton" Grid.Column="1"
+                                    Style="{StaticResource CloseButtonStyle}" Width="26" Height="26" FontSize="9"
+                                    Content="&#xE8BB;" ToolTip="Remove all screenshots"
+                                    Click="ClearAllScreenshotsButton_Click"
+                                    VerticalAlignment="Top" Margin="6,0,0,0"/>
                         </Grid>
                     </Border>
-                    
-                    <!-- Main Input Grid -->
-                    <Grid Grid.Row="1" x:Name="MainInputContainer">
-                        <!-- Normal Input Mode -->
+
+                    <!-- Message box + buttons -->
+                    <Grid Grid.Row="2" x:Name="MainInputContainer">
                         <Grid x:Name="NormalInputGrid">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*"/>
                                 <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
 
-                            <TextBox x:Name="UserInput" 
-                 Style="{StaticResource ModernTextBoxStyle}"
-                 Height="50"
-                 TextWrapping="Wrap"
-                 AcceptsReturn="True"
-                 VerticalScrollBarVisibility="Auto"
-                 PreviewKeyDown="UserInput_PreviewKeyDown"
-                 Cursor="Arrow"/>
+                            <Grid>
+                                <TextBox x:Name="UserInput"
+                                         Style="{StaticResource ModernTextBoxStyle}"
+                                         MinHeight="46" MaxHeight="120"
+                                         Padding="12,12,12,10"
+                                         FontSize="13"
+                                         TextWrapping="Wrap"
+                                         AcceptsReturn="True"
+                                         VerticalScrollBarVisibility="Auto"
+                                         VerticalContentAlignment="Top"
+                                         PreviewKeyDown="UserInput_PreviewKeyDown"
+                                         Cursor="Arrow"/>
+                                <TextBlock Text="Ask anything...  (Enter to send)" FontSize="13" Foreground="{StaticResource TextMutedBrush}"
+                                           Margin="15,13,0,0" VerticalAlignment="Top" IsHitTestVisible="False">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Text, ElementName=UserInput}" Value="">
+                                                    <Setter Property="Visibility" Value="Visible"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </Grid>
 
-                            <!-- Button Stack Container -->
-                            <StackPanel Grid.Column="1" 
-                    Orientation="Vertical" 
-                    Margin="5,0,0,0"
-                    VerticalAlignment="Center">
-
-                                <!-- Screenshot Button -->
-                                <Button x:Name="ScreenshotButton" 
-                                    Style="{StaticResource CircleButtonStyle}"
-                                    Width="30"
-                                    Height="30"
-                                    Margin="0,0,0,5"
+                            <Button x:Name="ScreenshotButton" Grid.Column="1"
+                                    Style="{StaticResource ComposerButtonStyle}"
+                                    Margin="8,0,0,0" VerticalAlignment="Bottom" Height="46" Width="42"
                                     Click="ScreenshotButton_Click"
-                                    ToolTip="Capture Screenshot"
-                                    Background="#FF6B46C1">
-                                                                <TextBlock Text="📷" 
-                                           FontWeight="Bold" 
-                                           FontSize="12"
-                                           HorizontalAlignment="Center"
-                                           VerticalAlignment="Center"
-                                           Margin="0,-1,0,0"/>
-                                </Button>
-                                
-                                <!-- Send Button -->
-                                <Button x:Name="SendButton" 
-                    Style="{StaticResource CircleButtonStyle}"
-                    Width="30"
-                    Height="30"
-                    Click="SendButton_Click"
-                    ToolTip="Send Message">
-                                    <TextBlock Text="➤" FontWeight="Bold"/>
-                                </Button>
-                                
-                            </StackPanel>
+                                    ToolTip="Capture Screenshot">
+                                <TextBlock Text="&#xE722;" FontFamily="{StaticResource IconFont}" FontSize="16"/>
+                            </Button>
+
+                            <Button x:Name="SendButton" Grid.Column="2"
+                                    Style="{StaticResource CircleButtonStyle}"
+                                    Margin="6,0,0,0" VerticalAlignment="Bottom" Width="46" Height="46"
+                                    Click="SendButton_Click"
+                                    ToolTip="Send (Enter)">
+                                <TextBlock Text="&#xE724;" FontFamily="{StaticResource IconFont}" FontSize="16" Foreground="White"/>
+                            </Button>
                         </Grid>
-                        <!-- Remove the entire ScreenshotModeGrid -->
-                        <Grid x:Name="ScreenshotModeGrid" Visibility="Collapsed">
-                            <!-- Remove all content inside -->
-                        </Grid>
+                        <Grid x:Name="ScreenshotModeGrid" Visibility="Collapsed"/>
                     </Grid>
 
                     <!-- On-screen keyboard: click keys with the mouse so nothing is typed on the
                          real keyboard, and no keylogger can see it. Rows are filled in code. -->
-                    <Border x:Name="OnScreenKeyboardPanel" Grid.Row="2" Margin="0,8,0,0"
+                    <Border x:Name="OnScreenKeyboardPanel" Grid.Row="3" Margin="0,8,0,0"
                             Background="{StaticResource BackgroundMediumBrush}"
                             BorderBrush="{StaticResource BorderDarkBrush}" BorderThickness="1"
-                            CornerRadius="6" Padding="6" Visibility="Collapsed">
+                            CornerRadius="10" Padding="8" Visibility="Collapsed">
                         <StackPanel>
-                            <TextBlock Text="On-screen keyboard — click keys with the mouse (nothing is typed on the real keyboard)"
-                                       FontSize="10" Foreground="{StaticResource TextSecondaryBrush}"
+                            <TextBlock Text="Click keys with the mouse. Nothing goes through your real keyboard."
+                                       FontSize="10.5" Foreground="{StaticResource TextSecondaryBrush}"
                                        TextWrapping="Wrap" Margin="2,0,2,6"/>
                             <StackPanel x:Name="KeyboardRows"/>
                         </StackPanel>
                     </Border>
-
                 </Grid>
             </Border>
-            
-            <!-- Status Bar -->
-            <Border Grid.Row="7" Background="{StaticResource BackgroundMediumBrush}" 
-        BorderBrush="{StaticResource BorderDarkBrush}" BorderThickness="0,1,0,0"
-        Padding="10,4">
+
+            <!-- ======================================================
+                 STATUS BAR
+                 ====================================================== -->
+            <Border Grid.Row="7" Background="{StaticResource BackgroundMediumBrush}" CornerRadius="0,0,11,11"
+                    BorderBrush="{StaticResource BorderDarkBrush}" BorderThickness="0,1,0,0"
+                    Padding="14,6,22,6">
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto"/>
@@ -903,36 +694,32 @@
 
                     <!-- Window opacity: lower it to see the window behind Yok-AI -->
                     <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                        <TextBlock Text="Opacity" FontSize="10" Foreground="{StaticResource TextSecondaryBrush}"
-                                   VerticalAlignment="Center" Margin="0,0,6,0"/>
-                        <Slider x:Name="OpacitySlider" Width="100" Minimum="20" Maximum="100"
+                        <TextBlock Text="&#xE706;" FontFamily="{StaticResource IconFont}" FontSize="11"
+                                   Foreground="{StaticResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,8,0"
+                                   ToolTip="Opacity"/>
+                        <Slider x:Name="OpacitySlider" Width="90" Minimum="20" Maximum="100"
+                                Style="{StaticResource SlimSliderStyle}"
                                 SmallChange="5" LargeChange="10" IsMoveToPointEnabled="True"
                                 Focusable="False" VerticalAlignment="Center"
                                 ToolTip="Make Yok-AI more see-through"
                                 ValueChanged="OpacitySlider_ValueChanged"/>
-                        <TextBlock x:Name="OpacityValueText" Text="96%" FontSize="10" Width="30"
-                                   Foreground="{StaticResource TextSecondaryBrush}"
-                                   VerticalAlignment="Center" Margin="6,0,0,0"/>
+                        <TextBlock x:Name="OpacityValueText" Text="96%" FontSize="10.5" Width="32"
+                                   Foreground="{StaticResource TextMutedBrush}"
+                                   VerticalAlignment="Center" Margin="8,0,0,0"/>
                     </StackPanel>
 
-                    <StackPanel Grid.Column="2" Orientation="Horizontal">
-                        <!-- Credits Counter - Replacing the three previous counters -->
-                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <TextBlock Text="AI:" 
-                   FontSize="10" 
-                   Foreground="{StaticResource TextSecondaryBrush}"
-                   Margin="0,0,5,0"/>
-                            <TextBlock x:Name="CreditsLabel" Cursor="Hand" ToolTip="Click to open Settings" MouseLeftButtonUp="CreditsLabel_MouseLeftButtonUp" 
-                   Text="--" 
-                   FontSize="10" 
-                   Foreground="{StaticResource AccentBlueBrush}"
-                   FontWeight="Medium"
-                   Margin="0,0,5,0"/>
+                    <!-- Current AI provider: click to change -->
+                    <Border Grid.Column="2" Background="{StaticResource BackgroundLightBrush}" CornerRadius="10" Padding="8,3"
+                            Cursor="Arrow" ToolTip="Click to open Settings" MouseLeftButtonUp="CreditsLabel_MouseLeftButtonUp">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE945;" FontFamily="{StaticResource IconFont}" FontSize="10"
+                                       Foreground="{StaticResource AccentBlueBrush}" VerticalAlignment="Center" Margin="0,0,5,0"/>
+                            <TextBlock x:Name="CreditsLabel" Text="--" FontSize="10.5" FontWeight="SemiBold"
+                                       Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center"/>
                         </StackPanel>
-                    </StackPanel>
+                    </Border>
                 </Grid>
             </Border>
         </Grid>
-
     </Border>
 </Window>

@@ -56,6 +56,10 @@ namespace StealthAssistWPF.Services
                 return "Add your API key in Settings.";
             if (p == AiProviders.Custom && string.IsNullOrWhiteSpace(settings.BaseUrl))
                 return "Add the server address (Base URL) in Settings.";
+            // Model names never contain spaces or quotes; with Claude Code one would split into extra command-line options.
+            string model = (settings.Model ?? "").Trim();
+            if (model.Any(c => char.IsWhiteSpace(c) || c == '"'))
+                return "The model name can't contain spaces or quotes. Fix it in Settings, or leave it empty to use the default.";
             return null;
         }
 
@@ -130,7 +134,7 @@ namespace StealthAssistWPF.Services
 
                 string baseArgs = "-p --output-format text --allowedTools Read";
                 if (!string.IsNullOrWhiteSpace(settings.Model))
-                    baseArgs += " --model " + settings.Model.Trim();
+                    baseArgs += " --model \"" + settings.Model.Trim() + "\""; // ReadyProblem rules out spaces and quotes
 
                 // --strict-mcp-config: don't start the user's MCP servers (Slack, Jira...) for every question;
                 // Yok-AI never uses them and connecting them roughly doubled the reply time.
@@ -315,7 +319,9 @@ namespace StealthAssistWPF.Services
                 await Task.WhenAny(Task.Run(() => proc.WaitForExit()), Task.Delay(timeout));
                 if (!proc.HasExited)
                 {
-                    try { proc.Kill(); } catch { }
+                    // The whole tree: for the npm install, proc is cmd.exe running claude.cmd, and
+                    // killing only cmd.exe left the real claude process running in the background.
+                    KillProcessTree(proc);
                     throw new TimeoutException("Claude Code took too long to answer.");
                 }
 
