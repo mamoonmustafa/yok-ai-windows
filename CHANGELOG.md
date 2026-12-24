@@ -42,6 +42,8 @@
 - Changed: turning on keystroke protection no longer claims every keylogger is blocked; it says which ones are and points to the on-screen keyboard for secrets.
 - Fixed: a model name with spaces in Settings split into extra Claude Code options. Settings now says the model name can't contain spaces or quotes.
 - Fixed: when the call went quiet, the last thing said stayed grey (unfinished) in the transcript and got no notes until someone spoke again, because Windows sends no system audio while nothing is playing. Yok-AI now fills those gaps with silence, so the last sentence is finished right away. The recording also keeps the quiet parts, so it matches the real length of the call.
+- Fixed: the on-screen keyboard was wider than the window at its normal size, so the keys at both ends were cut off. The keys now shrink to fit.
+- Fixed: the automatic meeting notes ignored your **For the live transcript** prompt and always used a built-in one. They now follow the prompt shown in **Prompts**.
 
 - Bring your own AI: your own Claude Code (found automatically), Claude API, OpenAI, Groq, OpenRouter, Ollama or any OpenAI-compatible server.
 - Sign in to Claude from inside Yok-AI: when Claude Code isn't signed in or its sign-in expired, a **Sign in to Claude** button (in the chat and in Settings) opens your browser, and Yok-AI notices when you're done. No terminal needed. Settings also shows whether Claude Code is signed in.

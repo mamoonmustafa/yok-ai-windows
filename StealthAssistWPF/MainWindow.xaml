@@ -673,7 +673,10 @@
                             <TextBlock Text="Click keys with the mouse. Nothing goes through your real keyboard."
                                        FontSize="10.5" Foreground="{StaticResource TextSecondaryBrush}"
                                        TextWrapping="Wrap" Margin="2,0,2,6"/>
-                            <StackPanel x:Name="KeyboardRows"/>
+                            <!-- Shrinks the keys when the window is narrower than the longest row, so none are cut off -->
+                            <Viewbox Stretch="Uniform" StretchDirection="DownOnly">
+                                <StackPanel x:Name="KeyboardRows"/>
+                            </Viewbox>
                         </StackPanel>
                     </Border>
                 </Grid>

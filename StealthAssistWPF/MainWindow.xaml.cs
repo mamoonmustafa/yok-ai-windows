@@ -2384,7 +2384,8 @@ namespace StealthAssistWPF
                 if (!CheckCredits(false)) return;
 
                 string combinedText = string.Join(" ", sentences);
-                string prompt = $"Analyze this meeting segment for key points and action items:\n\n{combinedText}";
+                // The "For the live transcript" prompt, exactly as the Prompts panel shows it
+                string prompt = $"{defaultAudioPrompt}\n\nWhat was just said in the meeting:\n\n{combinedText}";
 
                 Border analyzing = AddThinkingMessage("Analyzing recent discussion...");
 
