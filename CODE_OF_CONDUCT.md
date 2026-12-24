@@ -16,7 +16,7 @@ We want Yok-AI to be a welcoming project for everyone, whatever their age, body,
 - Harassment, insults, or personal or political attacks.
 - Sexualized language or images.
 - Publishing someone's private information without their permission.
-- Using the project to help anyone break exam, interview or workplace rules, or record people without the consent the law requires.
+- Using the project to help anyone deceive others or break the rules of a meeting or workplace, or record people without the consent the law requires.
 - Any other behavior that would be inappropriate in a professional setting.
 
 ## Enforcement

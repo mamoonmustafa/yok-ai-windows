@@ -1,6 +1,6 @@
 # Yok-AI Features Guide
 
-Every feature in Yok-AI for Windows, explained in plain words: **why it exists**, **what it does**, and **how to use it**.
+Yok-AI is a private AI assistant for client and sales calls, made for agencies, freelancers, consultants and sales teams. This guide covers every feature in Yok-AI for Windows, explained in plain words: **why it exists**, **what it does**, and **how to use it**.
 
 New to Yok-AI? Set it up first with the [Setup Guide](SETUP-GUIDE.md), then come back here.
 
@@ -15,7 +15,7 @@ New to Yok-AI? Set it up first with the [Setup Guide](SETUP-GUIDE.md), then come
   - [2. Hidden from Alt+Tab and the taskbar, always on top](#2-hidden-from-alttab-and-the-taskbar-always-on-top)
   - [3. Show / hide the window (Ctrl+Alt+Y)](#3-show--hide-the-window-ctrlalty)
   - [4. Opacity slider](#4-opacity-slider)
-  - [5. A mouse pointer that gives nothing away](#5-a-mouse-pointer-that-gives-nothing-away)
+  - [5. A mouse pointer that stays the same](#5-a-mouse-pointer-that-stays-the-same)
   - [6. Click-through mode (Ctrl+Alt+T)](#6-click-through-mode-ctrlaltt)
   - [7. Keystroke protection (Ctrl+Alt+K)](#7-keystroke-protection-ctrlaltk)
   - [8. On-screen keyboard](#8-on-screen-keyboard)
@@ -49,12 +49,14 @@ New to Yok-AI? Set it up first with the [Setup Guide](SETUP-GUIDE.md), then come
 
 | Area | What you get |
 |---|---|
-| **Privacy on screen** | Invisible to screen sharing and recording, hidden from Alt+Tab and the taskbar, adjustable opacity, a pointer that gives nothing away, click-through, keystroke protection, an on-screen keyboard and an emergency exit. |
+| **Privacy on screen** | Invisible to screen sharing and recording, hidden from Alt+Tab and the taskbar, adjustable opacity, a pointer that stays the same, click-through, keystroke protection, an on-screen keyboard and an emergency exit. |
 | **AI chat** | Use your own AI (Claude Code, Claude API, OpenAI, Groq, OpenRouter, Ollama or your own server), ask about screenshots, reply to or pin answers, keep or forget the conversation. |
 | **Transcription** | Live text of what people in your call say, AI notes every few seconds, ask about any part, recording and export. |
 | **Meeting context** | Default instructions so every answer fits the meeting you're in. |
 
 ### The buttons at the top of the window
+
+<img src="screenshots/main-window.png" width="380" alt="The Yok-AI main window" />
 
 In the title bar:
 
@@ -104,7 +106,7 @@ If another app already uses one of these shortcuts, Yok-AI shows a one-line warn
 ## 1. Hidden from screen sharing and recording
 
 **Why it was needed**
-During a call you often share your screen. A normal assistant window would show up for everyone, and so would any notes or answers on it. Yok-AI is meant to be your private helper, so other people must not see it.
+During a client call you often share your screen, for example to show a proposal or a demo. A normal assistant window would show up for everyone, and so would any notes or answers on it. Yok-AI is meant to be your private helper, so other people must not see it.
 
 **What it does**
 Yok-AI asks Windows to leave its window out of every screen capture (the `WDA_EXCLUDEFROMCAPTURE` setting). Zoom, Teams, Meet, OBS, the Snipping Tool and screen recorders see straight through it, as if it weren't there, while **you** see it normally on your monitor.
@@ -116,13 +118,13 @@ To check: start sharing your screen and look at the preview, or press `Win+Shift
 
 **Good to know**
 - Needs Windows 10 version 2004 or newer, or Windows 11.
-- Your **mouse pointer is not hidden** (Windows always draws it). See [5](#5-a-mouse-pointer-that-gives-nothing-away) and [6](#6-click-through-mode-ctrlaltt) for how Yok-AI deals with that.
+- Your **mouse pointer is not hidden** (Windows always draws it). See [5](#5-a-mouse-pointer-that-stays-the-same) and [6](#6-click-through-mode-ctrlaltt) for how Yok-AI deals with that.
 - A phone camera pointed at your screen can of course still see it.
 
 ## 2. Hidden from Alt+Tab and the taskbar, always on top
 
 **Why it was needed**
-If someone looks at your taskbar or you press Alt+Tab while sharing, a visible "Yok-AI" button would give it away. And during a call you need it to stay above the meeting window without clicking it back into view.
+While you share your screen, an extra "Yok-AI" button in the taskbar or Alt+Tab distracts from what you're presenting. And during a call you need it to stay above the meeting window without clicking it back into view.
 
 **What it does**
 - Yok-AI runs as a "tool window": it has **no taskbar button** and doesn't appear in **Alt+Tab**.
@@ -160,10 +162,10 @@ Makes the whole Yok-AI window more or less see-through, from 20% (very faint) to
 **Good to know**
 Opacity only changes what *you* see. Others in a screen share never see Yok-AI at any opacity.
 
-## 5. A mouse pointer that gives nothing away
+## 5. A mouse pointer that stays the same
 
 **Why it was needed**
-Yok-AI is invisible in a screen share, but the mouse pointer isn't. Normally the pointer changes shape: a hand over buttons, a text cursor (I-beam) over a text box, arrows on window edges. If people watching your share saw the pointer turn into a hand over what looks like an empty area, they could guess an invisible window is there.
+Yok-AI is invisible in a screen share, but the mouse pointer isn't. Normally the pointer changes shape: a hand over buttons, a text cursor (I-beam) over a text box, arrows on window edges. To people watching your share, a pointer that turns into a hand over what looks like an empty area is confusing and distracts from what you're showing.
 
 **What it does**
 Over Yok-AI the pointer always stays the **plain arrow**: on buttons, on the message box, on the window edges, everywhere.
@@ -177,7 +179,7 @@ A plain arrow over a spot where the app behind would show a text cursor can stil
 ## 6. Click-through mode (Ctrl+Alt+T)
 
 **Why it was needed**
-Even with the plain arrow, the pointer over Yok-AI doesn't behave like the app underneath: it doesn't turn into a text cursor over text or a hand over links, and clicks go to Yok-AI instead of to the app. In a screen share that difference can be noticed. And when you only want to *read* Yok-AI, it shouldn't get in the way of working in the app behind.
+Even with the plain arrow, the pointer over Yok-AI doesn't behave like the app underneath: it doesn't turn into a text cursor over text or a hand over links, and clicks go to Yok-AI instead of to the app. In a screen share that difference can distract people. And when you only want to *read* Yok-AI, it shouldn't get in the way of working in the app behind.
 
 **What it does**
 The mouse goes **straight through** Yok-AI to the window behind it:
@@ -321,6 +323,8 @@ Open Settings (the gear at the top, or the AI name at the bottom right), pick a 
 
 ## 13. Chat with formatted answers
 
+<img src="screenshots/chat.png" width="380" alt="A sales question and a formatted answer in the chat" />
+
 **Why it was needed**
 During a call you need answers you can read at a glance, not walls of text.
 
@@ -334,6 +338,8 @@ Type in the message box at the bottom and press **Enter** (or click ➤). **Ctrl
 
 ## 14. Screenshot questions (Ctrl+Alt+C)
 
+<img src="screenshots/screenshot-question.png" width="380" alt="An answer about a screenshot of a proposal" />
+
 **Why it was needed**
 Often the question is *on your screen*: a slide, a code snippet, an error, a form. Retyping it is slow.
 
@@ -343,11 +349,11 @@ Takes a picture of your screen (Yok-AI hides itself for that moment, so it isn't
 **How to use it**
 1. Press `Ctrl+Alt+C` (or click the camera button next to the message box).
 2. Press it again for a second or third screenshot if you need them.
-3. Type your question, for example *"What's the answer to this?"*, and press **Enter**.
+3. Type your question, for example *"What does this error mean?"*, and press **Enter**.
 4. To remove a screenshot before sending, use the × on its thumbnail, or the large × to clear all.
 
 **Auto-send**
-Click **Auto-send** at the top to turn it on (it turns purple). Then every screenshot goes to the AI as soon as you take it, no Send needed. Anything you typed in the message box beforehand is sent with it, so you can type *"What's the answer?"* first and then press `Ctrl+Alt+C`. With nothing typed, your saved screenshot prompt (**Prompts**) is used, or a built-in "answer what's on the screen" instruction. Auto-send is **off by default** and your choice is remembered between runs.
+Click **Auto-send** at the top to turn it on (it turns purple). Then every screenshot goes to the AI as soon as you take it, no Send needed. Anything you typed in the message box beforehand is sent with it, so you can type *"Summarize this slide"* first and then press `Ctrl+Alt+C`. With nothing typed, your saved screenshot prompt (**Prompts**) is used, or a built-in "answer what's on the screen" instruction. Auto-send is **off by default** and your choice is remembered between runs.
 
 **Good to know**
 After 3 screenshots, Yok-AI asks you to send or clear them before taking more.
@@ -395,6 +401,8 @@ Click **Memory** at the top to switch. Hover over it to see whether it's on or o
 
 ## 18. Live transcription
 
+<img src="screenshots/transcription.png" width="380" alt="Live transcript of a client call" />
+
 **Why it was needed**
 In a fast meeting it's easy to miss what someone said, and impossible to take notes while talking. A written transcript lets you look back, and lets the AI help with what's being said.
 
@@ -421,6 +429,8 @@ In a fast meeting it's easy to miss what someone said, and impossible to take no
 It hears what comes out of your speakers or headphones, that is, the *other* people. Get consent where the law requires it before you transcribe a call.
 
 ## 19. AI notes
+
+<img src="screenshots/insights.png" width="380" alt="AI notes with action items and questions to ask the client" />
 
 **Why it was needed**
 Reading a full transcript during a call is too slow. You need the important parts pulled out for you.
@@ -482,8 +492,10 @@ Click **Transcript** at the top. It's purple while the block is shown, grey whil
 
 ## 24. Default prompts
 
+<img src="screenshots/context.png" width="380" alt="The Prompts panel filled in for a sales call" />
+
 **Why it was needed**
-The same question needs different answers in different meetings. "What should I say?" means something else in a job interview than in a sales call. Without context the AI has to guess.
+The same question needs different answers in different meetings. "What should I say?" means something else in a first sales call than in a project update with a long-time client. Without context the AI has to guess.
 
 **What it does**
 Lets you set three standing instructions that are added automatically:
@@ -494,7 +506,7 @@ Lets you set three standing instructions that are added automatically:
 | **Screenshots** | Pre-filled into the message box when you take a screenshot ([14](#14-screenshot-questions-ctrlaltc)) |
 | **Selected text** | Questions about transcript text you select ([20](#20-ask-the-ai-about-any-part-of-the-transcript)) |
 
-Example: *"I am interviewing for a backend developer role. Suggest short, confident answers and follow-up questions I can ask."*
+Example: *"I run a web design agency and this is a discovery call with a new client. Point out their requirements, budget and deadline, and suggest short follow-up questions I can ask."*
 
 **How to use it**
 1. Click **Prompts** at the top.
@@ -512,6 +524,8 @@ Example: *"I am interviewing for a backend developer role. Suggest short, confid
 # Part E: Settings and privacy
 
 ## 25. Settings screen
+
+<img src="screenshots/settings.png" width="380" alt="The Settings screen" />
 
 **Why it was needed**
 Everyone uses a different AI and has different keys, so Yok-AI needs one place to set them up.
@@ -545,4 +559,4 @@ Nothing to do. To wipe your settings and keys, use [Emergency exit](#9-emergency
 
 ## Use it responsibly
 
-Being invisible in a screen share doesn't make it OK to break the rules of an exam, an interview or a meeting. Respect those rules and the people you talk to, and get consent where the law requires it before you record or transcribe a call. You are responsible for how you use Yok-AI.
+Yok-AI keeps your own notes private; it is not a way around the rules of a meeting or workplace. Respect those rules and the people you talk to, and get consent where the law requires it before you record or transcribe a call. You are responsible for how you use Yok-AI.
