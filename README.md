@@ -1,11 +1,11 @@
 <div align="center">
 
-# Yok-AI: the invisible AI copilot for your calls
+# Yok-AI: the private AI copilot for client and sales calls
 
 **Live transcription, instant AI answers and screenshot Q&A, in a window screen shares can't see.**
 
 A free, open-source Windows app that sits on top of your meeting, writes down what people say,
-and tells you the key points and what to ask next, while staying invisible to Zoom, Teams, Meet and screen recorders.
+and tells you the key points and what to ask next. Your notes stay out of screen shares in Zoom, Teams and Meet, and no bot joins the call.
 No server, no account: bring your own AI (your own Claude Code, an API key, or a free local model).
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
@@ -23,15 +23,17 @@ If Windows shows "Windows protected your PC", click **More info** → **Run anyw
 
 </div>
 
-> **About the screenshots:** Yok-AI hides its own window from screen capture, so a normal screenshot or recording shows only what is behind it. The pictures below were taken with the app started as `YokAI.exe --screenshot-mode`, which turns the hiding off for that run only.
+> **About the screenshots:** Yok-AI hides its own window from screen capture, so a normal screenshot or recording shows only what is behind it. The pictures below were taken with the app started as `YokAI.exe --screenshot-mode`, which turns the hiding off for that run only. That is why the badge says **Visible**; in normal use it is a green **Hidden**. The client and proposal in them are made up.
 
 <p align="center">
-  <img src="docs/screenshots/insights.png" width="49%" alt="AI notes on a live meeting transcript" />
-  <img src="docs/screenshots/chat.png" width="49%" alt="Chatting with the assistant" />
+  <img src="docs/screenshots/insights.png" width="32%" alt="Live transcript of a client call with AI notes and questions to ask" />
+  <img src="docs/screenshots/chat.png" width="32%" alt="Asking what to say when a client finds the quote too high" />
+  <img src="docs/screenshots/screenshot-question.png" width="32%" alt="Asking which package fits a client from a screenshot of a proposal" />
 </p>
 
 ## Contents
 
+- [Who it's for](#who-its-for)
 - [Features](#features)
 - [Choose your AI](#choose-your-ai)
 - [Download and install](#download-and-install)
@@ -44,6 +46,22 @@ If Windows shows "Windows protected your PC", click **More info** → **Run anyw
 - [Use it responsibly](#use-it-responsibly)
 - [License](#license)
 
+## Who it's for
+
+Yok-AI is made for people who talk to clients for a living and need answers during the call, not after it.
+
+| You are | How Yok-AI helps |
+|---|---|
+| **An agency, freelancer or consultant** | Catch every requirement in a discovery call, and get suggested questions and next steps while the client is still talking. |
+| **In sales** | Answer product questions and objections quickly, with your own product and pricing notes as context. |
+| **In support or technical calls** | Take a screenshot of an error, slide or document and ask about it. |
+| **Working with sensitive information** | Keep notes out of your screen share, and run speech and AI on your own PC with Windows speech and Ollama. |
+
+**What makes it different**
+- **Your own AI:** use the Claude plan, API key or local model you already have.
+- **No Yok-AI server or account:** what you share goes only to the AI and speech provider you chose.
+- **No bot in the meeting:** it listens to your computer's sound, so nothing joins the call.
+
 ## Features
 
 Every feature, with why it exists and how to use it, is explained in the **[Features Guide](docs/FEATURES.md)**.
@@ -51,7 +69,7 @@ Every feature, with why it exists and how to use it, is explained in the **[Feat
 **Stays private on your screen**
 - Hidden from screen sharing and recording (Zoom, Teams, Meet, OBS, Snipping Tool and others see through it), including its tooltips and dropdowns.
 - Hidden from Alt+Tab and the taskbar; always on top, with an opacity slider to see the window behind it.
-- The mouse pointer gives nothing away: it stays a plain arrow over Yok-AI, and click-through mode (`Ctrl+Alt+T`) passes the mouse to the window behind, so the pointer looks exactly like that window's.
+- The mouse pointer doesn't distract people watching your screen: it stays a plain arrow over Yok-AI, and click-through mode (`Ctrl+Alt+T`) passes the mouse to the window behind, so the pointer looks exactly like that window's.
 - Global shortcuts work from any app, so you never need to click on it.
 - Keystroke protection: what you type goes only into Yok-AI, not the app underneath.
 - On-screen keyboard (**Keyboard** button): click keys with the mouse so nothing is typed on the real keyboard; no keylogger can read it, not even one that started after Yok-AI.
@@ -177,7 +195,7 @@ Bug reports, ideas and pull requests are welcome. Read [CONTRIBUTING.md](CONTRIB
 
 ## Use it responsibly
 
-Being hidden from screen sharing does not make it OK to break the rules of an exam, interview or meeting. Respect those rules and the people you talk to, and get consent where the law requires it before you record or transcribe a call. You are responsible for how you use this software.
+Yok-AI keeps your own notes private; it is not a way around the rules of a meeting or workplace. Respect those rules and the people you talk to, and get consent where the law requires it before you record or transcribe a call. You are responsible for how you use this software.
 
 ## License
 

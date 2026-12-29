@@ -163,7 +163,7 @@ Type in the box at the bottom and press **Enter** (or click the send button).
 ### Ask about something on your screen
 
 - Press **Ctrl+Alt+C**. Yok-AI takes a screenshot and attaches it.
-- Type your question, for example *"What is the answer to this?"*, and press **Enter**.
+- Type your question, for example *"What does this error mean?"*, and press **Enter**.
 
 To send several screenshots together: press **Ctrl+Alt+C** once for each screenshot (up to 3), type your question, then press **Enter** to send them all.
 
@@ -635,4 +635,4 @@ The repository includes a [`CLAUDE.md`](../CLAUDE.md) file. It tells Claude Code
 - [ ] Asked a test question and got an answer
 - [ ] (Optional) English speech pack added, transcription toggle on
 
-Done. Use it responsibly: respect the rules of your meetings, exams and interviews, and the people you talk to.
+Done. Use it responsibly: respect the rules of your meetings and workplace, and the people you talk to.
